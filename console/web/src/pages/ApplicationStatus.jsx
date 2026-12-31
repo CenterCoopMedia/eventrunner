@@ -90,7 +90,7 @@ function BuildUnderway({ app, restarted }) {
       <WaitingBuddy />
       <div className="stack">
         <p className="note-title">You can close this page</p>
-        <p>Builds usually take about an hour. {app.myRole === 'owner' ? 'We will email you' : 'We will email your team owners'} when your site is ready.</p>
+        <p>A build can take about two hours. {app.myRole === 'owner' ? 'We will email you' : 'We will email your team owners'} when your site is ready.</p>
         {restarted ? <p>The build started again. Completed setup is being checked again, so the count starts again.</p> : null}
         <p role="status" aria-atomic="true">{step > 0 ? `Step ${step} of ${total}. ` : `0 of ${total} steps done. `}Now: {now}.{next ? ` Next: ${next}.` : ''}</p>
         <progress className="build-progress" aria-label="Build progress" value={done} max={total} />

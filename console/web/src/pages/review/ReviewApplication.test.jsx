@@ -272,11 +272,11 @@ describe('ReviewApplication', () => {
 
     it('shows waiting without an error and links to Deployments to check again', async () => {
       serve({ ...request({ status: 'building' }), canRetryBuild: true, build: {
-        state: 'waiting', error: null, steps: [{ id: 'web-address', state: 'waiting', detail: 'certificate is validating' }],
+        state: 'waiting', error: null, steps: [{ id: 'certificate', state: 'waiting', detail: 'certificate is validating' }],
       } });
       page();
       await screen.findByRole('link', { name: 'Open Deployments to retry the build' });
-      expect(screen.getByRole('list', { name: 'Site setup' })).toHaveTextContent('Web address: Waiting');
+      expect(screen.getByRole('list', { name: 'Site setup' })).toHaveTextContent('Web address certificate: Waiting');
       expect(screen.getByRole('list', { name: 'Site setup' })).toHaveTextContent('certificate is validating');
       expect(screen.queryByText('Site setup stopped')).not.toBeInTheDocument();
       expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();

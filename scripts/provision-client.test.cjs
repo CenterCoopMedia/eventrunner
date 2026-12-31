@@ -1102,6 +1102,9 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
     ].sort(),
   );
   assert.ok(fake.state.dns.every((r) => r.proxied === false));
+  const verification = fake.calls.findIndex((c) => c.method === 'POST' && c.body?.name === `_acme-challenge.${DOMAIN}`);
+  const bootstrap = fake.calls.findIndex((c) => c.url.endsWith('/dispatches') && c.body?.inputs.bootstrap === 'true');
+  assert.ok(verification >= 0 && verification < bootstrap, 'the certificate can progress during bootstrap');
   assert.deepEqual(fake.state.auth.authorizedDomains, ['localhost', DOMAIN, `${PROJECT}.web.app`, `${PROJECT}.firebaseapp.com`]);
 });
 
@@ -1148,7 +1151,7 @@ for (const certState of ['CERT_PREPARING', 'CERT_VALIDATING']) {
     assert.equal(waiting.state, 'waiting');
     assert.equal(waiting.error, null);
     assert.equal(waiting.failedStep, null);
-    assert.equal(waiting.steps.at(-1).id, 'web-address');
+    assert.equal(waiting.steps.at(-1).id, 'certificate');
     assert.equal(waiting.steps.at(-1).state, 'waiting');
     assert.equal(fake.db.read('applications/a1').status, 'building');
     assert.equal(fake.db.read('applications/a1').buildStart.state, 'started');
@@ -1157,7 +1160,9 @@ for (const certState of ['CERT_PREPARING', 'CERT_VALIDATING']) {
     ]);
     assert.deepEqual(statusMail(fake.mailer), []);
     assert.ok(!statusMail(fake.mailer).includes('build-failed'));
-    assert.equal(fake.state.runs.length, 0, 'later deploy steps did not start');
+    assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true']);
+    assert.equal(fake.clientFirestore.read('config/event').sender.domainVerified, true);
+    assert.equal(fake.state.webhooks.length, 2);
     await markStopped({ appId: 'a1', runId: ENV.GITHUB_RUN_ID, deps: fake.deps });
     assert.deepEqual(fake.db.read('console_builds/a1'), waiting, 'a workflow finalizer preserves the reported wait');
 
@@ -1166,6 +1171,8 @@ for (const certState of ['CERT_PREPARING', 'CERT_VALIDATING']) {
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
     assert.equal(fake.db.read('applications/a1').status, 'ready');
     assert.equal(fake.db.read('console_builds/a1').state, 'done');
+    assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true', undefined]);
+    assert.equal(fake.state.webhooks.length, 2);
     assert.ok(statusMail(fake.mailer).includes('ready'));
     assert.ok(!statusMail(fake.mailer).includes('build-failed'));
   });
@@ -1201,7 +1208,7 @@ test('a pending certificate still fails for host, ownership or reported provider
     const fake = setup({ cloud: { certNever: true, certState: 'CERT_VALIDATING', ...cloud } });
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1, JSON.stringify(cloud));
     assert.equal(fake.db.read('console_builds/a1').state, 'failed');
-    assert.equal(fake.db.read('console_builds/a1').failedStep, 'web-address');
+    assert.equal(fake.db.read('console_builds/a1').failedStep, 'certificate');
     assert.deepEqual(statusMail(fake.mailer), []);
     assert.deepEqual(notices(fake.mailer).map((notice) => notice.noticeKind), ['build-run-failed', 'build-run-failed']);
   }
@@ -1229,7 +1236,7 @@ test('expired certificates and provider refusals still fail with notices', async
     }
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
     assert.equal(fake.db.read('console_builds/a1').state, 'failed');
-    assert.equal(fake.db.read('console_builds/a1').failedStep, 'web-address');
+    assert.equal(fake.db.read('console_builds/a1').failedStep, refusal ? 'web-address' : 'certificate');
     assert.ok(notices(fake.mailer).length > 0);
     assert.deepEqual(statusMail(fake.mailer), []);
   }

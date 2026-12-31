@@ -1109,29 +1109,48 @@ async function servesHttps(ctx, domain) {
   }
 }
 
-/** ADR §6.3: the web address, its DNS records, and the wait for its certificate. */
+function customDomains(ctx) {
+  return `${HOSTING}/projects/${ctx.projectId}/sites/${ctx.site}/customDomains`;
+}
+
+function readWebAddress(ctx) {
+  return google(ctx, 'read the web address', `${customDomains(ctx)}/${ctx.domain}`, { allow: [404] });
+}
+
+async function writeVerificationRecords(ctx, custom, notes) {
+  for (const record of requiredRecords(custom)) {
+    // The site's own name uses an A and TXT pair so it can also carry an MX record.
+    if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === ctx.domain) continue;
+    if (await dnsRecord(ctx, record)) notes.push(`wrote ${record.type} ${record.name}`);
+  }
+}
+
+/** ADR §6.3: start custom-domain setup as soon as the Hosting site exists. */
 async function stepWebAddress(ctx) {
-  const { projectId, site, domain } = ctx;
   const notes = [];
-  const domains = `${HOSTING}/projects/${projectId}/sites/${site}/customDomains`;
-  let custom = await google(ctx, 'read the web address', `${domains}/${domain}`, { allow: [404] });
+  let custom = await readWebAddress(ctx);
   if (!custom) {
-    await google(ctx, 'add the web address', `${domains}?customDomainId=${domain}`, { method: 'POST', json: {} });
+    await google(ctx, 'add the web address', `${customDomains(ctx)}?customDomainId=${ctx.domain}`, { method: 'POST', json: {} });
     notes.push('added the web address');
   }
   if (await pointAtHosting(ctx)) notes.push('pointed the web address at Hosting');
+  custom ??= await readWebAddress(ctx);
+  if (custom) await writeVerificationRecords(ctx, custom, notes);
+  return summary(notes);
+}
+
+/** The full deploy checks pages over HTTPS at the custom address. */
+async function stepCertificate(ctx) {
+  const notes = [];
+  let custom;
   for (let poll = 0; poll < CERT_POLLS; poll += 1) {
-    custom = await google(ctx, 'read the web address', `${domains}/${domain}`, { allow: [404] });
+    custom = await readWebAddress(ctx);
     if (custom) {
-      for (const record of requiredRecords(custom)) {
-        // Hosting asks for a CNAME at the site's own name. pointAtHosting wrote what replaces it.
-        if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === domain) continue;
-        if (await dnsRecord(ctx, record)) notes.push(`wrote ${record.type} ${record.name}`);
-      }
+      await writeVerificationRecords(ctx, custom, notes);
       if (custom.hostState === 'HOST_ACTIVE') {
         if (custom.cert?.state === 'CERT_ACTIVE') return summary(notes);
         // Hosting can report this for an hour or more after it serves the certificate, while the site has no release.
-        if (custom.cert?.state === 'CERT_PROPAGATING' && await servesHttps(ctx, domain)) {
+        if (custom.cert?.state === 'CERT_PROPAGATING' && await servesHttps(ctx, ctx.domain)) {
           notes.push('the certificate is being served');
           return summary(notes);
         }
@@ -2256,8 +2275,8 @@ async function stepFullDeploy(ctx) {
 const STEPS = Object.freeze([
   { id: 'project', label: 'Project, billing and APIs', run: stepProject },
   { id: 'firebase', label: 'Firebase, database, storage and web app', run: stepFirebase },
+  { id: 'web-address', label: 'Web address and DNS', run: stepWebAddress },
   { id: 'deploy-identity', label: 'Deploy account and permissions', run: stepDeployIdentity },
-  { id: 'web-address', label: 'Web address and certificate', run: stepWebAddress },
   { id: 'sign-in', label: 'Sign-in addresses', run: stepSignIn },
   { id: 'email', label: 'Email', run: stepEmail },
   { id: 'tickets', label: 'Tickets', run: stepTickets },
@@ -2267,6 +2286,7 @@ const STEPS = Object.freeze([
   }) },
   { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks },
   { id: 'seed', label: 'Site content and team', run: stepSeed },
+  { id: 'certificate', label: 'Web address certificate', run: stepCertificate },
   { id: 'full-deploy', label: 'Full deploy', run: stepFullDeploy },
   { id: 'ready', label: 'Tell the Owners', run: stepReady },
 ]);
