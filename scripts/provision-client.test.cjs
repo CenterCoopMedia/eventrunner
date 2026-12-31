@@ -399,11 +399,12 @@ function fakeCloud(options = {}) {
     // Cloudflare refuses a record beside a CNAME.
     const collides = (records) => records.some((r) => r.type === 'CNAME' && records.some((other) => other !== r && other.name === r.name));
     if (url.pathname.endsWith('/batch')) {
+      const posts = body.posts.map((post) => ({ id: `r${state.nextDnsId++}`, ...post }));
       const next = state.dns.filter((r) => !body.deletes.some(({ id }) => id === r.id))
-        .concat(body.posts.map((post) => ({ id: `r${state.nextDnsId++}`, ...post })));
+        .concat(posts);
       if (collides(next)) return answer({ errors: [{ message: 'a CNAME is in the way' }] }, 400);
       state.dns = next;
-      return answer({ result: {} });
+      return answer({ result: { posts } });
     }
     if (method === 'DELETE') {
       state.dns = state.dns.filter((r) => !url.pathname.endsWith(`/${r.id}`));
@@ -1092,6 +1093,9 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
   await provision({ appId: 'a1', deps: fake.deps });
   const hosting = fake.calls.filter((c) => c.url.includes('/customDomains'));
   assert.ok(hosting.length > 0 && hosting.every((c) => c.url.includes('/v1beta1/projects/') && c.headers['x-goog-user-project'] === PROJECT));
+  const beforeRequest = fake.calls.slice(0, fake.calls.indexOf(hosting[0]));
+  const earlyRecords = beforeRequest.find((call) => call.url.endsWith('/dns_records/batch')).body.posts;
+  assert.deepEqual(earlyRecords.map(({ type, name }) => [type, name]), [['A', DOMAIN], ['TXT', DOMAIN]]);
   assert.deepEqual(
     fake.state.dns.map((r) => [r.type, r.name, r.content]).sort(),
     [
@@ -1109,6 +1113,58 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
   const bootstrap = fake.calls.findIndex((c) => c.url.endsWith('/dispatches') && c.body?.inputs.bootstrap === 'true');
   assert.ok(verification >= 0 && verification < bootstrap, 'the certificate can progress during bootstrap');
   assert.deepEqual(fake.state.auth.authorizedDomains, ['localhost', DOMAIN, `${PROJECT}.web.app`, `${PROJECT}.firebaseapp.com`]);
+});
+
+test('a refused domain request takes back only the records created for it', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  const existing = { id: 'operator-record', type: 'TXT', name: DOMAIN, content: 'operator record' };
+  fake.deps.fetch = async (url, init) => {
+    if (url.includes('/customDomains?') && init.method === 'POST') {
+      assert.deepEqual(fake.state.dns.map(({ type }) => type), ['A', 'TXT']);
+      fake.state.dns.push(existing);
+      return answer({ error: { message: 'domain already attached' } }, 409);
+    }
+    return fetch(url, init);
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.deepEqual(fake.state.dns, [existing]);
+  assert.deepEqual(fake.db.read('console_builds/a1').resources.dnsRecords, []);
+  assert.equal(fake.db.read('console_builds/a1').resources.pendingHostingDns, null);
+});
+
+test('an existing DNS record prevents writes before Firebase accepts the address', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  const existing = { id: 'operator-record', type: 'CNAME', name: DOMAIN, content: 'existing.example.test' };
+  fake.state.dns.push(existing);
+  fake.deps.fetch = (url, init) => url.includes('/customDomains?') && init.method === 'POST'
+    ? Promise.resolve(answer({ error: { message: 'domain already attached' } }, 409)) : fetch(url, init);
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.deepEqual(fake.state.dns, [existing]);
+  assert.equal(fake.calls.some((call) => call.url.includes('/dns_records') && call.method !== 'GET'), false);
+});
+
+test('a domain request that fails during the first deploy takes back the address records', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  const operation = 'operations/mock-custom-domain';
+  fake.deps.fetch = (url, init) => {
+    if (url.includes('/customDomains?') && init.method === 'POST') return Promise.resolve(answer({ name: operation }));
+    if (url.endsWith(`/${operation}`)) {
+      return Promise.resolve(answer(fake.state.runs.length === 0
+        ? { name: operation } : { name: operation, done: true, error: { message: 'domain already attached' } }));
+    }
+    return fetch(url, init);
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.deepEqual(fake.state.runs.map((run) => run.inputs.bootstrap), ['true']);
+  assert.deepEqual(fake.state.dns.filter((record) => record.name === DOMAIN).map(({ type }) => type), ['MX']);
+  assert.match(fake.db.read('console_builds/a1').error, /domain already attached/);
+  assert.equal(fake.db.read('console_builds/a1').resources.pendingHostingDns, null);
 });
 
 test('Hosting records that appear late are written while the first deploy runs', async () => {
@@ -1258,7 +1314,8 @@ test('a pending certificate still fails for host, ownership or reported provider
     const fake = setup({ cloud: { certNever: true, certState: 'CERT_VALIDATING', ...cloud } });
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1, JSON.stringify(cloud));
     assert.equal(fake.db.read('console_builds/a1').state, 'failed');
-    assert.equal(fake.db.read('console_builds/a1').failedStep, 'certificate');
+    const conflict = cloud.hostState === 'HOST_CONFLICT' || cloud.ownershipState === 'OWNERSHIP_CONFLICT';
+    assert.equal(fake.db.read('console_builds/a1').failedStep, conflict ? 'web-address' : 'certificate');
     assert.deepEqual(statusMail(fake.mailer), []);
     assert.deepEqual(notices(fake.mailer).map((notice) => notice.noticeKind), ['build-run-failed', 'build-run-failed']);
   }
@@ -2984,7 +3041,7 @@ test('a legacy failed build can finish from an out-of-band live deploy with no r
   assert.deepEqual(build.deploymentSource, { runId: '42', sha: ENV.GITHUB_SHA });
   assert.deepEqual(build.steps.slice(0, -2), steps.slice(0, -2));
   assert.equal(build.steps.at(-2).state, 'done');
-  assert.deepEqual(logs, [
+  assert.deepEqual(logs.filter((line) => !line.startsWith('provision-client: Hosting ')), [
     ...build.steps.slice(0, -1).map(({ id }) => `provision-client: skipped ${id} after live readback`),
     'provision-client: running ready',
   ]);
@@ -4178,9 +4235,12 @@ for (const host of [DOMAIN, `_dmarc.${DOMAIN}`]) {
     let loseResponse = true;
     fake.deps.fetch = async (url, init) => {
       const response = await fetch(url, init);
-      if (loseResponse && new URL(url).host === 'api.cloudflare.com' && init.method === 'POST' && JSON.parse(init.body).name === host && JSON.parse(init.body).type !== 'MX') {
-        loseResponse = false;
-        throw new Error('lost response');
+      if (loseResponse && new URL(url).host === 'api.cloudflare.com' && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        if ((body.posts || [body]).some((record) => record.name === host && record.type !== 'MX')) {
+          loseResponse = false;
+          throw new Error('lost response');
+        }
       }
       return response;
     };

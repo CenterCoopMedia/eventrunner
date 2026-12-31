@@ -636,27 +636,37 @@ async function hostRecords(ctx) {
  * name always has an address. The records to add are saved before the call,
  * and the removed ones leave the inventory only after it.
  */
-async function swapRecords(ctx, remove, add) {
+async function swapRecords(ctx, remove, add, { beforeHostingRequest = false } = {}) {
   const wanted = add.map(({ type, content }) => ({ type, name: ctx.domain, content }));
   const same = (a, b) => a.type === b.type && a.name === b.name && plainContent(a) === plainContent(b);
   const owned = ctx.resources.dnsRecords || [];
   await rememberResources(ctx, { dnsRecords: [...owned, ...wanted.filter((record) => !owned.some((other) => same(other, record)))] });
-  const records = await createAndRead(
-    () => call(ctx, `dns: replace the records of ${ctx.domain}`, `${zoneRecords(ctx)}/batch`, {
+  let posted;
+  const records = await createAndRead(async () => {
+    const { result } = await call(ctx, `dns: replace the records of ${ctx.domain}`, `${zoneRecords(ctx)}/batch`, {
       method: 'POST', headers: zoneHeaders(ctx),
       json: { deletes: remove.map(({ id }) => ({ id })), posts: wanted.map((record) => ({ ...record, ttl: 300, proxied: false })) },
-    }),
-    () => hostRecords(ctx),
-  );
+    });
+    posted = result?.posts;
+  }, () => hostRecords(ctx));
   if (remove.some(({ id }) => records.some((record) => record.id === id))
     || !wanted.every((record) => records.some((other) => same(other, record)))) {
     throw new Error(`dns: could not confirm the new records of ${ctx.domain}`);
   }
+  const confirmed = wanted.map((record) => records.find((other) => same(other, record)));
+  const dnsRecords = ctx.resources.dnsRecords
+    .filter((record) => !remove.some((gone) => same(gone, record)))
+    .map((record) => {
+      const match = confirmed.find((other) => same(other, record));
+      return match ? { ...record, id: match.id } : record;
+    });
+  // A matching record after a lost response cannot prove that this batch created it.
+  const createdIds = confirmed.filter(({ id }) => posted?.some((record) => record.id === id)).map(({ id }) => id);
   await rememberResources(ctx, {
-    dnsRecords: ctx.resources.dnsRecords
-      .filter((record) => !remove.some((gone) => same(gone, record)))
-      .map((record) => (wanted.some((other) => same(other, record)) ? { ...record, id: records.find((other) => same(other, record)).id } : record)),
+    dnsRecords,
+    ...(beforeHostingRequest && createdIds.length > 0 && { pendingHostingDns: { ids: createdIds } }),
   });
+  return confirmed;
 }
 
 /**
@@ -667,7 +677,7 @@ async function swapRecords(ctx, remove, add) {
  */
 async function pointAtHosting(ctx) {
   const cnames = (await hostRecords(ctx)).filter((record) => record.type === 'CNAME');
-  const add = [{ type: 'A', content: HOSTING_ADDRESS }, { type: 'TXT', content: `hosting-site=${ctx.site}` }];
+  const add = hostingRecords(ctx);
   if (cnames.length) {
     await swapRecords(ctx, cnames, add);
     return true;
@@ -677,6 +687,10 @@ async function pointAtHosting(ctx) {
   // A swap whose answer was lost left its CNAME in the inventory.
   await rememberResources(ctx, { dnsRecords: (ctx.resources.dnsRecords || []).filter((record) => !(record.type === 'CNAME' && record.name === ctx.domain)) });
   return changed;
+}
+
+function hostingRecords(ctx) {
+  return [{ type: 'A', content: HOSTING_ADDRESS }, { type: 'TXT', content: `hosting-site=${ctx.site}` }];
 }
 
 /** Stop when another mail service has a record at the site's name. An operator put it there, so an operator removes it. */
@@ -1103,6 +1117,10 @@ function requiredRecords(custom) {
 async function servesHttps(ctx, domain) {
   try {
     await ctx.deps.fetch(`https://${domain}/`, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(HTTPS_PROBE_MS) });
+    if (!ctx.hostingHttpsObserved) {
+      logHosting(ctx, 'first valid HTTPS response');
+      ctx.hostingHttpsObserved = true;
+    }
     return true;
   } catch {
     return false;
@@ -1113,27 +1131,103 @@ function customDomains(ctx) {
   return `${HOSTING}/projects/${ctx.projectId}/sites/${ctx.site}/customDomains`;
 }
 
-function readWebAddress(ctx) {
-  return google(ctx, 'read the web address', `${customDomains(ctx)}/${ctx.domain}`, { allow: [404] });
+function logHosting(ctx, message) {
+  ctx.deps.log.log(`provision-client: Hosting ${new Date(ctx.deps.now()).toISOString()} ${message}`);
 }
 
-async function writeVerificationRecords(ctx, custom, notes) {
+async function readWebAddress(ctx) {
+  const pending = ctx.resources.pendingHostingDns;
+  if (pending?.operation) {
+    const operation = await google(ctx, 'check the custom domain request', `${HOSTING}/${pending.operation}`);
+    if (operation.done) await settleWebAddressRequest(ctx, operation);
+  }
+  const custom = await google(ctx, 'read the web address', `${customDomains(ctx)}/${ctx.domain}`, { allow: [404] });
+  if (!custom) return null;
+  const observations = {
+    'DNS checkTime': custom.requiredDnsUpdates?.checkTime,
+    'certificate DNS checkTime': custom.cert?.verification?.dns?.checkTime,
+    'certificate HTTP checkTime': custom.cert?.verification?.http?.lastCheckTime,
+    'certificate state': custom.cert?.state,
+    'certificate createTime': custom.cert?.createTime,
+  };
+  for (const [name, value] of Object.entries(observations)) {
+    if (value && value !== ctx.hostingObservations?.[name]) logHosting(ctx, `${name} ${value}`);
+  }
+  ctx.hostingObservations = observations;
+  if (ctx.resources.pendingHostingDns && (custom.hostState === 'HOST_CONFLICT' || custom.ownershipState === 'OWNERSHIP_CONFLICT')) {
+    ctx.webAddressRefusal = new Error('Firebase Hosting reports a conflict for the web address');
+    await undoPendingHostingDns(ctx);
+    throw ctx.webAddressRefusal;
+  }
+  return custom;
+}
+
+async function writeVerificationRecords(ctx, custom, notes = []) {
   for (const record of requiredRecords(custom)) {
     // The site's own name uses an A and TXT pair so it can also carry an MX record.
     if (record.type === 'CNAME' && record.name.replace(/\.$/, '').toLowerCase() === ctx.domain) continue;
-    if (await dnsRecord(ctx, record)) notes.push(`wrote ${record.type} ${record.name}`);
+    if (await dnsRecord(ctx, record)) {
+      notes.push(`wrote ${record.type} ${record.name}`);
+      logHosting(ctx, `wrote ${record.type} verification record`);
+    }
   }
+}
+
+async function undoPendingHostingDns(ctx) {
+  const { ids } = ctx.resources.pendingHostingDns;
+  const owned = ctx.resources.dnsRecords.filter(({ id }) => ids.includes(id));
+  for (const record of await hostRecords(ctx)) {
+    if (!owned.some(({ id, type, content }) => id === record.id && type === record.type && plainContent(record) === content)) continue;
+    const result = await call(ctx, `dns: remove unclaimed ${record.type} record`, `${zoneRecords(ctx)}/${encodeURIComponent(record.id)}`, {
+      method: 'DELETE', headers: zoneHeaders(ctx), allow: [404],
+    });
+    if (result?.success === false) throw new Error('dns: the unclaimed record could not be removed');
+  }
+  await rememberResources(ctx, { dnsRecords: ctx.resources.dnsRecords.filter(({ id }) => !ids.includes(id)), pendingHostingDns: null });
+}
+
+async function settleWebAddressRequest(ctx, operation) {
+  if (operation.error) {
+    ctx.webAddressRefusal = new Error(`add the web address: ${String(operation.error.message).slice(0, 300)}`);
+    await undoPendingHostingDns(ctx);
+    throw ctx.webAddressRefusal;
+  }
+  const pending = ctx.resources.pendingHostingDns;
+  if (pending.operation) await rememberResources(ctx, { pendingHostingDns: { ids: pending.ids } });
+}
+
+async function requestWebAddress(ctx) {
+  let operation;
+  try {
+    logHosting(ctx, 'requested the custom domain');
+    operation = await google(ctx, 'add the web address', `${customDomains(ctx)}?customDomainId=${ctx.domain}`, { method: 'POST', json: {} });
+  } catch (error) {
+    const refused = error.reason === 'capacity' || (error.status >= 400 && error.status < 500 && !transientStatus(error.status));
+    if (refused && ctx.resources.pendingHostingDns) await undoPendingHostingDns(ctx);
+    throw error;
+  }
+  const pending = ctx.resources.pendingHostingDns;
+  if (!pending) return;
+  if (operation.done) await settleWebAddressRequest(ctx, operation);
+  else if (operation.name) await rememberResources(ctx, { pendingHostingDns: { ...pending, operation: operation.name } });
 }
 
 /** ADR §6.3: start custom-domain setup as soon as the Hosting site exists. */
 async function stepWebAddress(ctx) {
   const notes = [];
+  const unusedName = (await hostRecords(ctx)).length === 0;
+  if (unusedName) {
+    // A resolver can cache a missing name before Hosting sees the new records.
+    const records = await swapRecords(ctx, [], hostingRecords(ctx), { beforeHostingRequest: true });
+    for (const record of records) logHosting(ctx, `wrote ${record.type} address record before requesting the domain`);
+    notes.push('pointed the web address at Hosting');
+  }
   let custom = await readWebAddress(ctx);
-  if (!custom) {
-    await google(ctx, 'add the web address', `${customDomains(ctx)}?customDomainId=${ctx.domain}`, { method: 'POST', json: {} });
+  if (!custom && !ctx.resources.pendingHostingDns?.operation) {
+    await requestWebAddress(ctx);
     notes.push('added the web address');
   }
-  if (await pointAtHosting(ctx)) notes.push('pointed the web address at Hosting');
+  if (!unusedName && await pointAtHosting(ctx)) notes.push('pointed the web address at Hosting');
   custom ??= await readWebAddress(ctx);
   if (custom) await writeVerificationRecords(ctx, custom, notes);
   return summary(notes);
@@ -1141,17 +1235,24 @@ async function stepWebAddress(ctx) {
 
 /** The full deploy checks pages over HTTPS at the custom address. */
 async function stepCertificate(ctx) {
+  if (ctx.webAddressRefusal) {
+    if (ctx.resources.pendingHostingDns) await undoPendingHostingDns(ctx);
+    throw ctx.webAddressRefusal;
+  }
   const notes = [];
   let custom;
   for (let poll = 0; poll < CERT_POLLS; poll += 1) {
     custom = await readWebAddress(ctx);
     if (custom) {
       await writeVerificationRecords(ctx, custom, notes);
-      if (custom.hostState === 'HOST_ACTIVE') {
-        if (custom.cert?.state === 'CERT_ACTIVE') return summary(notes);
+      const certificate = custom.cert?.state;
+      if (custom.hostState === 'HOST_ACTIVE' && ['CERT_ACTIVE', 'CERT_PROPAGATING'].includes(certificate)) {
+        const firstProbeNeeded = !ctx.hostingHttpsObserved && (!ctx.readback || ctx.resources.pendingHostingDns);
+        const served = (certificate === 'CERT_PROPAGATING' || firstProbeNeeded) && await servesHttps(ctx, ctx.domain);
         // Hosting can report this for an hour or more after it serves the certificate, while the site has no release.
-        if (custom.cert?.state === 'CERT_PROPAGATING' && await servesHttps(ctx, ctx.domain)) {
-          notes.push('the certificate is being served');
+        if (certificate === 'CERT_ACTIVE' || served) {
+          if (ctx.resources.pendingHostingDns) await rememberResources(ctx, { pendingHostingDns: null });
+          if (served && certificate === 'CERT_PROPAGATING') notes.push('the certificate is being served');
           return summary(notes);
         }
       }
@@ -2289,13 +2390,13 @@ async function stepFirstDeploy(ctx) {
     // Firebase can publish verification records after the first domain read.
     // Apply them while the deploy runs, using the deploy's existing wait.
     onWait: async () => {
-      if (certificateIssued) return;
+      if (certificateIssued || ctx.webAddressRefusal) return;
       const custom = await readWebAddress(ctx);
       if (!custom) return;
-      const notes = [];
-      await writeVerificationRecords(ctx, custom, notes);
-      for (const note of notes) ctx.deps.log.log(`provision-client: ${note}`);
-      certificateIssued = ['CERT_PROPAGATING', 'CERT_ACTIVE'].includes(custom.cert?.state);
+      await writeVerificationRecords(ctx, custom);
+      certificateIssued = custom.hostState === 'HOST_ACTIVE'
+        && ['CERT_PROPAGATING', 'CERT_ACTIVE'].includes(custom.cert?.state)
+        && await servesHttps(ctx, ctx.domain);
     },
   });
 }
