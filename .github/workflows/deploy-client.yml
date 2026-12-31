@@ -24,10 +24,13 @@ on:
         type: string
         default: ''
       provision:
-        description: Also deploy firestore:rules, firestore:indexes, and storage (always deployed when needed, whatever this says; see the provision and indexes jobs).
+        description: Build a new site, with the builder verifying the final public address.
         required: false
         type: boolean
         default: false
+      provision_run_id:
+        type: string
+        default: ''
       bootstrap:
         description: Bootstrap mode — deploy only provision + functions, skipping content/build/hosting/smoke. Use for the very first deploy of a fresh project, before config/event exists (an operator runs scripts/init-event.cjs in between); see docs/DEPLOY_RUNBOOK.md §5.
         required: false
@@ -276,7 +279,7 @@ jobs:
           echo "publisher-enabled=$enabled" >> "$GITHUB_OUTPUT"
 
   # The job and its deploy step keep "indexes" in their names although the
-  # `indexes` job deploys them: guard-deploy.cjs finds this job by name in the
+  # functions job deploys them. guard-deploy.cjs finds this job by name in the
   # history of earlier runs.
   provision:
     name: Provision Firestore rules/indexes and Storage rules
@@ -342,18 +345,16 @@ jobs:
           jq -e '.[0].origin | length > 0' "$cors" > /dev/null
           gcloud storage buckets update "gs://$EVENT_STORAGE_BUCKET" --cors-file="$cors"
 
-  # A query whose index is still building fails, so new functions wait here
-  # until every declared index is ready. Skipped at once, with no delay for the
-  # functions, only when `changes` proved that nothing is to build.
-  indexes:
-    name: Deploy Firestore indexes
+  # Deploy indexes first. A function query fails while its index builds.
+  functions:
+    name: Deploy Firestore indexes and functions
     needs: [guard, shared, validate-env, changes]
     if: >-
       !cancelled() &&
       needs.guard.result == 'success' &&
       needs.shared.result == 'success' &&
       needs.validate-env.result == 'success' &&
-      needs.changes.outputs.indexes != 'false'
+      (needs.changes.outputs.indexes != 'false' || needs.changes.outputs.functions != 'false' || inputs.retire_functions != '')
     environment: ${{ inputs.client }}
     runs-on: ubuntu-latest
     steps:
@@ -380,6 +381,7 @@ jobs:
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Deploy Firestore indexes
+        if: needs.changes.outputs.indexes != 'false'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: >-
@@ -389,50 +391,13 @@ jobs:
       # A bootstrap run has no visitors yet. The first full deploy after it
       # finds an index that is not ready and waits.
       - name: Wait until every index is ready
-        if: inputs.bootstrap != true
+        if: inputs.bootstrap != true && needs.changes.outputs.indexes != 'false'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/firestore-indexes.cjs wait
 
-  functions:
-    name: Deploy functions
-    needs: [guard, shared, validate-env, changes, indexes]
-    # Skipped only when `changes` succeeded and found the code and the
-    # deployed settings unchanged. A failed or skipped `changes` deploys, and
-    # so does a request to retire functions.
-    if: >-
-      !cancelled() &&
-      needs.guard.result == 'success' &&
-      needs.shared.result == 'success' &&
-      needs.validate-env.result == 'success' &&
-      (needs.indexes.result == 'success' || needs.indexes.result == 'skipped') &&
-      (needs.changes.outputs.functions != 'false' || inputs.retire_functions != '')
-    environment: ${{ inputs.client }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.EVENT_DEPLOY_SHA }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: shared-workspace-${{ inputs.client }}
-          path: .
-      - name: Copy the shared tarball to every functions vendor folder
-        # The root npm ci installs every workspace, and each one that
-        # vendors the shared package needs its own copy.
-        run: node scripts/prepare-functions.cjs --copy
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - name: Authenticate to Google Cloud (Workload Identity Federation)
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Write the functions runtime env for this project
+        if: needs.changes.outputs.functions != 'false' || inputs.retire_functions != ''
         # functions-env.cjs writes functions/.env.<project-id> (ADR 0001,
         # decision 2). Secrets reach a function through `defineSecret`, never here.
         env:
@@ -455,16 +420,18 @@ jobs:
           EVENT_SITE_PUBLISHER_ENABLED: ${{ vars.EVENT_SITE_PUBLISHER_ENABLED }}
         run: node scripts/functions-env.cjs
       - name: Deploy functions
+        id: write-functions
+        if: needs.changes.outputs.functions != 'false' || inputs.retire_functions != ''
         env:
           DEPLOY_FUNCTIONS_SHARED_PREPARED: '1'
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
-          EVENT_BOOTSTRAP: ${{ inputs.bootstrap }}
+          EVENT_BOOTSTRAP: ${{ inputs.bootstrap || (inputs.provision && inputs.provision_run_id != '') }}
           EVENT_RETIRE_FUNCTIONS: ${{ inputs.retire_functions }}
           EVENT_ALLOW_OLDER_SHA: ${{ inputs.allow_older_sha }}
         run: node scripts/deploy-functions.cjs
 
       - name: Remove persisted security exposure from earlier releases
-        if: inputs.bootstrap != true
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
@@ -473,7 +440,7 @@ jobs:
       # Runs after the functions deploy, so the code that reads both
       # spellings is live before stored values change. Runs once (marker).
       - name: Rewrite pitch declines stored as rejected
-        if: inputs.bootstrap != true
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/migrate-pitch-declined.cjs
@@ -481,7 +448,7 @@ jobs:
       # Runs after the functions deploy, so the fixed CSV import is live
       # before stored dates change. Runs once (marker).
       - name: Rewrite numeric ticket dates as timestamps
-        if: inputs.bootstrap != true
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/migrate-ticket-dates.cjs
@@ -489,7 +456,7 @@ jobs:
       # Runs after the functions deploy, so no profile copy is written in the
       # old form again. Runs once (marker).
       - name: Apply the public profiles setting to stored directory copies
-        if: inputs.bootstrap != true
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/migrate-directory-visibility.cjs
@@ -497,7 +464,7 @@ jobs:
       # Runs after the functions deploy, so the email code that reads the copy
       # is live. Additive; it skips an upload that has its copies (#2091, #2343).
       - name: Add the email copies of logos and pictures
-        if: inputs.bootstrap != true
+        if: inputs.bootstrap != true && steps.write-functions.outcome == 'success'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_STORAGE_BUCKET: ${{ vars.EVENT_STORAGE_BUCKET }}
@@ -506,6 +473,7 @@ jobs:
       # Runs after the functions deploy, so every function that changes public
       # content raises its version before a build trusts the versions.
       - name: Let builds use the content versions
+        if: steps.write-functions.outcome == 'success'
         env:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
         run: node scripts/track-content-versions.cjs
@@ -856,17 +824,14 @@ jobs:
 
   hosting:
     name: Deploy hosting
-    needs: [guard, provision, indexes, functions, build]
-    # `functions` is skipped (not failed) when its code and settings are
-    # unchanged — `always()` plus the explicit result checks let hosting
-    # proceed only when nothing it depends on actually failed. A failed
-    # `indexes` also skips `functions`, so hosting checks it by itself.
+    needs: [guard, provision, functions, build]
+    # The combined job can skip when neither indexes nor functions changed.
+    # A failure in either write blocks Hosting.
     if: |
       always() &&
       needs.guard.result == 'success' &&
       needs.provision.result == 'success' &&
       needs.build.result == 'success' &&
-      (needs.indexes.result == 'success' || needs.indexes.result == 'skipped') &&
       (needs.functions.result == 'success' || needs.functions.result == 'skipped')
     environment: ${{ inputs.client }}
     runs-on: ubuntu-latest
@@ -953,7 +918,7 @@ jobs:
     name: Post-deploy smoke test
     needs: hosting
     # Without its own condition GitHub skips this job when any job before it was
-    # skipped, for example `indexes` or `functions` with nothing to change (#2526).
+    # skipped, for example when indexes and functions have nothing to change (#2526).
     if: ${{ !cancelled() && needs.hosting.result == 'success' }}
     # Reads settings only; no deployment record (issue #1766).
     environment:
@@ -979,9 +944,18 @@ jobs:
           EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_PUBLIC_URL: ${{ vars.EVENT_PUBLIC_URL }}
-        run: >-
-          node scripts/smoke-test.cjs
-          --region "${EVENT_FIREBASE_REGION:-us-central1}"
-          --project-id "$EVENT_FIREBASE_PROJECT_ID"
-          --public-url "$EVENT_PUBLIC_URL"
-          --commit "$EVENT_DEPLOY_SHA"
+          EVENT_HOSTING_SITE: ${{ vars.EVENT_HOSTING_SITE }}
+          EVENT_SITE_BUILD: ${{ inputs.provision && inputs.provision_run_id != '' }}
+        run: |
+          smoke_args=()
+          public_url="$EVENT_PUBLIC_URL"
+          if [ "$EVENT_SITE_BUILD" = "true" ]; then
+            # The builder checks the public address after the certificate is ready.
+            public_url="https://${EVENT_HOSTING_SITE:-$EVENT_FIREBASE_PROJECT_ID}.web.app"
+            smoke_args+=(--version-only)
+          fi
+          node scripts/smoke-test.cjs \
+            --region "${EVENT_FIREBASE_REGION:-us-central1}" \
+            --project-id "$EVENT_FIREBASE_PROJECT_ID" \
+            --public-url "$public_url" \
+            --commit "$EVENT_DEPLOY_SHA" "${smoke_args[@]}"

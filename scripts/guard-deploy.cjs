@@ -10,6 +10,7 @@ const RUN_PAGES = 3;
 const JOB_PAGES = 10;
 const CLIENT_WORKFLOW = '.github/workflows/deploy-client.yml';
 const CLIENT_RUN_TITLE = /^Deploy ([A-Za-z0-9_-]+)(?: \(bootstrap\))?(?: \[build \d+\])?(?: [0-9a-f]{40})?$/;
+const CLIENT_INDEXES_AND_FUNCTIONS = 'Deploy Firestore indexes and functions';
 
 // The deploy workflow's own jobs for one environment. Each maps to the deploy
 // step (or steps) whose success is a production write, or '' when the job
@@ -34,6 +35,7 @@ function deployJobs(environment) {
       ['Provision Firestore rules/indexes and Storage rules', 'Deploy Firestore rules, Firestore indexes, and Storage rules'],
       ['Deploy Firestore indexes', 'Deploy Firestore indexes'],
       ['Deploy functions', 'Deploy functions'], ['Update the site-publisher Cloud Run job', 'Update the Cloud Run job'],
+      [CLIENT_INDEXES_AND_FUNCTIONS, ['Deploy Firestore indexes', 'Deploy functions']],
       ['Generate content snapshot', ''], ['Build web app', ''], ['Deploy hosting', 'Deploy hosting'],
       ['Detect functions-affecting changes', ''], ['Post-deploy smoke test', ''],
     ].map(([name, step]) => [`Deploy (${environment}) / ${name}`, step])),
@@ -52,7 +54,9 @@ function sourceSHA(run) {
 // The deploy steps of a job that wrote production: all of them in a successful job.
 function writtenSteps(job) {
   const names = job.deployStep ? [].concat(job.deployStep) : [];
-  if (job.conclusion === 'success') return names;
+  // The combined job can succeed with either write skipped. Preserve the
+  // success evidence of separate jobs from before the two writes shared a runner.
+  if (job.conclusion === 'success' && !job.name.endsWith(` / ${CLIENT_INDEXES_AND_FUNCTIONS}`)) return names;
   return names.filter((name) => Array.isArray(job.steps)
     && job.steps.some((step) => step.name === name && step.conclusion === 'success'));
 }

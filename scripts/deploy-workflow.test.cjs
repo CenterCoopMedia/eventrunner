@@ -160,13 +160,14 @@ function jobResults(file, { skipped = [], failed = [], inputs = {} } = {}) {
 test('the live site is checked after every hosting deploy, whichever jobs had nothing to do', () => {
   for (const skipped of [[], ['indexes'], ['publisher'], ['indexes', 'publisher'], ['functions'], ['indexes', 'functions', 'publisher']]) {
     const results = jobResults('deploy-client.yml', { skipped });
-    for (const name of skipped) assert.equal(results[name], 'skipped', `${name} is skipped in this case`);
+    assert.equal(results.publisher, skipped.includes('publisher') ? 'skipped' : 'success');
+    assert.equal(results.functions, skipped.includes('indexes') && skipped.includes('functions') ? 'skipped' : 'success');
     assert.deepEqual([results.hosting, results.smoke], ['success', 'success'], `skipped: ${skipped}`);
   }
 });
 
 test('hosting and its check stay behind a failed job and out of a bootstrap deploy', () => {
-  for (const name of ['guard', 'provision', 'indexes', 'functions', 'content', 'build']) {
+  for (const name of ['guard', 'provision', 'functions', 'content', 'build']) {
     const results = jobResults('deploy-client.yml', { failed: [name] });
     assert.deepEqual([results.hosting, results.smoke], ['skipped', 'skipped'], `failed: ${name}`);
   }
@@ -176,23 +177,16 @@ test('hosting and its check stay behind a failed job and out of a bootstrap depl
 });
 
 test('new functions and hosting wait for the Firestore indexes, and an unchanged file adds no wait', () => {
-  const indexes = job('indexes');
+  const functions = job('functions');
   assert.match(step('Compare the Firestore indexes with the deployed ones'), /run: node scripts\/firestore-indexes\.cjs changed/);
   assert.match(job('changes'), /indexes: \$\{\{ steps\.indexes\.outputs\.indexes \}\}/);
-  // Skipped only when `changes` proved that nothing is to build. A failed or skipped `changes` runs it.
-  assert.match(indexes, /needs\.changes\.outputs\.indexes != 'false'/);
-  // A skipped job is decided once its needs end, so it may need nothing that `functions` does not.
-  assert.match(indexes, /\n {4}needs: \[guard, shared, validate-env, changes\]\n/);
-  assert.match(job('functions'), /\n {4}needs: \[guard, shared, validate-env, changes, indexes\]\n/);
-  assert.ok(indexes.indexOf('--only firestore:indexes') < indexes.indexOf('node scripts/firestore-indexes.cjs wait'));
-  assert.match(step('Wait until every index is ready'), /if: inputs\.bootstrap != true/);
-  // Two jobs that create the same index at once would fail one of them.
+  assert.match(step('Deploy Firestore indexes'), /needs\.changes\.outputs\.indexes != 'false'/);
+  assert.match(functions, /\n {4}needs: \[guard, shared, validate-env, changes\]\n/);
+  assert.ok(functions.indexOf('--only firestore:indexes') < functions.indexOf('node scripts/firestore-indexes.cjs wait'));
+  assert.ok(functions.indexOf('node scripts/firestore-indexes.cjs wait') < functions.indexOf('node scripts/deploy-functions.cjs'));
+  assert.match(step('Wait until every index is ready'), /if: inputs\.bootstrap != true && needs\.changes\.outputs\.indexes != 'false'/);
   assert.equal(workflow.match(/--only [^\n]*firestore:indexes/g).length, 1);
-  // A failed `indexes` skips `functions`, and hosting accepts a skipped `functions`, so each checks it.
-  for (const name of ['functions', 'hosting']) {
-    assert.match(job(name), /\(needs\.indexes\.result == 'success' \|\| needs\.indexes\.result == 'skipped'\) &&/, name);
-  }
-  assert.match(job('hosting'), /\n {4}needs: \[[^\]\n]*\bindexes\b/);
+  assert.match(job('hosting'), /\(needs\.functions\.result == 'success' \|\| needs\.functions\.result == 'skipped'\)/);
 });
 
 test('provision lets only the allowed origins read Storage media', () => {
@@ -223,11 +217,16 @@ test('functions deployment writes both OTP abuse-control variables with safe def
   assert.equal(written.get('EVENT_OTP_SEND_CEILING_PER_HOUR'), '500');
 });
 
-test('functions deployment delegates the bootstrap-only force decision to the inventory guard', () => {
+test('the new build uses initial function creation and checks the native Hosting version', () => {
   const deploy = step('Deploy functions');
-  assert.match(deploy, /EVENT_BOOTSTRAP: \$\{\{ inputs\.bootstrap \}\}/);
+  assert.match(deploy, /EVENT_BOOTSTRAP: \$\{\{ inputs\.bootstrap \|\| \(inputs\.provision && inputs\.provision_run_id != ''\) \}\}/);
   assert.match(deploy, /run: node scripts\/deploy-functions\.cjs/);
   assert.doesNotMatch(deploy, /--force/);
+  const results = jobResults('deploy-client.yml', { inputs: { provision: true, provision_run_id: '123' } });
+  assert.deepEqual([results.functions, results.hosting, results.smoke], ['success', 'success', 'success']);
+  const smoke = step('Check the state of every function, the live commit and the main pages');
+  assert.match(smoke, /EVENT_SITE_BUILD: \$\{\{ inputs\.provision && inputs\.provision_run_id != '' \}\}/);
+  assert.match(smoke, /if \[ "\$EVENT_SITE_BUILD" = "true" \]; then[\s\S]*\.web\.app"\n\s+smoke_args\+=\(--version-only\)/);
 });
 
 test('web deployment passes the App Check site key and excludes the debug token', () => {
@@ -546,6 +545,7 @@ test('no function is retired by default, and a request runs the functions job ev
     assert.match(source, /retire_functions:\n {8}description: [^\n]+\n {8}type: string\n {8}default: ''\n/);
   }
   assert.match(dispatch, /retire_functions: \$\{\{ inputs\.retire_functions \}\}/);
-  assert.match(workflow, /\(needs\.changes\.outputs\.functions != 'false' \|\| inputs\.retire_functions != ''\)/);
+  assert.equal(jobResults('deploy-client.yml', { skipped: ['functions', 'indexes'], inputs: { retire_functions: 'oldFunction' } }).functions, 'success');
+  assert.match(step('Deploy functions'), /if: needs\.changes\.outputs\.functions != 'false' \|\| inputs\.retire_functions != ''/);
   assert.match(workflow, /EVENT_RETIRE_FUNCTIONS: \$\{\{ inputs\.retire_functions \}\}\n {10}EVENT_ALLOW_OLDER_SHA: \$\{\{ inputs\.allow_older_sha \}\}\n {8}run: node scripts\/deploy-functions\.cjs/);
 });

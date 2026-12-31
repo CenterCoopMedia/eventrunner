@@ -535,11 +535,25 @@ function jobsOf(text) {
 test('the guard reads every job of the deploy workflows that uses the deploy environment', () => {
   const client = jobsOf(workflow('deploy-client.yml')).filter((job) => job.environment === '${{ inputs.client }}');
   const consoleJobs = jobsOf(workflow('deploy-console.yml')).filter((job) => job.environment === 'console');
-  assert.deepEqual(new Set(client.map((job) => named(job.name))), new Set(deployJobs('ncsummit').jobs.keys()));
+  const history = new Set([named('Deploy Firestore indexes'), named('Deploy functions')]);
+  assert.deepEqual(new Set(client.map((job) => named(job.name))), new Set([...deployJobs('ncsummit').jobs.keys()].filter((name) => !history.has(name))));
   assert.deepEqual(new Set(consoleJobs.map((job) => job.name)), new Set(deployJobs('console').jobs.keys()));
   // The never-deployed check reads deployment records, so every production write keeps one.
   for (const job of client.filter((item) => deployJobs('ncsummit').jobs.get(named(item.name)))) assert.ok(job.deployment, job.id);
   for (const job of consoleJobs.filter((item) => deployJobs('console').jobs.get(item.name))) assert.ok(job.deployment, job.id);
+});
+
+test('a successful combined deploy job with only an index write does not advance the live code SHA', async () => {
+  const runs = [
+    run(2, NEWER, [{
+      name: named('Deploy Firestore indexes and functions'),
+      steps: [{ name: 'Deploy Firestore indexes', conclusion: 'success' }, { name: 'Deploy functions', conclusion: 'skipped' }],
+    }]),
+    run(1, RUN),
+  ];
+  const result = await guard({ runs, ancestry: [1, 0], envValues: { GITHUB_SHA: NEWER, GITHUB_OUTPUT: '/test-output' } });
+  assert.equal(result.code, 0, result.messages);
+  assert.deepEqual(result.outputs, [`deployed-shas=${RUN} ${NEWER}\n`]);
 });
 
 test('jobs outside the deploy workflows that use the console or a client environment create no deployment record', () => {

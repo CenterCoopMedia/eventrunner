@@ -25,7 +25,7 @@ on:
         required: false
         type: string
       provision:
-        description: Also (re)deploy firestore:rules, firestore:indexes, and storage. deploy-client.yml's provision and indexes jobs decide this themselves — kept as an input for operator intent/logging only.
+        description: Build a new site. The function deploy verifies an empty inventory before using initial creation batches.
         required: false
         type: boolean
         default: false
@@ -72,6 +72,7 @@ jobs:
       client: ${{ inputs.client }}
       sha: ${{ inputs.sha }}
       provision: ${{ inputs.provision }}
+      provision_run_id: ${{ inputs.provision_run_id }}
       bootstrap: ${{ inputs.bootstrap }}
       allow_older_sha: ${{ inputs.allow_older_sha }}
       rollback_reason: ${{ inputs.rollback_reason }}
