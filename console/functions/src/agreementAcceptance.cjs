@@ -185,10 +185,14 @@ async function acceptAgreement(deps, { body, user }) {
 
   const after = { ...deps, now, log };
   const buildStarted = await isolated(log, 'the build start', () => runStartBuild(after, { orgId, appId, eventName, by: user.uid, attemptId: recordRef.id }));
-  const emailed = buildStarted && await isolated(log, 'the Owners email', () => notifyOwners(after, { orgId, appId, status: 'approved', eventName }));
+  const told = [];
+  const emailed = buildStarted && await isolated(log, 'the Owners email', () => notifyOwners(after, {
+    orgId, appId, status: 'approved', eventName, onSent: (to) => told.push(to.trim().toLowerCase()),
+  }));
   const copySent = await isolated(log, 'the copy', () => sendCopy(after, { user, orgId, appId, eventName, agreement, name, legalName, title, at }));
   // runStartBuild has already told operators about a failed start.
-  if (buildStarted) await isolated(log, 'the operators email', () => notifyOperators(after, { orgId, appId, eventName, kind: 'started' }));
+  // An operator who is also an Owner has just read the same news. The operator list is in lower case.
+  if (buildStarted) await isolated(log, 'the operators email', () => notifyOperators(after, { orgId, appId, eventName, kind: 'started', skip: told }));
   return { body: { status: 'approved', acceptanceId: recordRef.id, copySent, emailed, buildStarted } };
 }
 
