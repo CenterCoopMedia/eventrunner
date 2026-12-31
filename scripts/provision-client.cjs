@@ -2268,10 +2268,9 @@ function logTeamReview(deps, appId, review) {
 }
 
 /**
- * ADR §6.8, the middle: seed the site. It needs config/event, so it records
- * the sender verification and registers the ticket webhook here, after the
- * order in ADR §6.5 and §6.6. The stamp is the last write, so a site without
- * it is seeded again, and init-event then needs --force.
+ * Seed the site before the deploy reads config/event. Stamp the verified
+ * sender after init-event succeeds. A site without the stamp is seeded
+ * again, using --force if the document already exists.
  */
 async function stepSeed(ctx) {
   const { frozen, name, domain, deps: { clientDb, runCommand, writeAnswers } } = ctx;

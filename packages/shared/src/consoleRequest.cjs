@@ -93,9 +93,9 @@ const CONSOLE_BUILD_PHASES = Object.freeze([
   { steps: ['project', 'firebase'], label: 'Setting up your hosting' },
   { steps: ['web-address', 'deploy-identity', 'sign-in'], label: 'Setting up your web address' },
   { steps: ['email', 'tickets'], label: 'Setting up email and tickets' },
-  { steps: ['environment', 'first-deploy', 'mail-webhooks'], label: 'Installing your site' },
-  { steps: ['seed'], label: 'Adding your event details and team' },
-  { steps: ['certificate', 'full-deploy'], label: 'Publishing your site' },
+  { steps: ['environment', 'seed'], label: 'Adding your event details and team' },
+  { steps: ['full-deploy', 'mail-webhooks', 'ticket-webhook'], label: 'Installing your site' },
+  { steps: ['certificate', 'public-site'], label: 'Publishing your site' },
   { steps: ['ready'], label: 'Emailing the link to your site' },
 ].map((phase) => Object.freeze({ ...phase, steps: Object.freeze(phase.steps) })));
 
