@@ -19,6 +19,7 @@ import TicketsStep from './TicketsStep.jsx';
 import LoadingState from '../../LoadingState.jsx';
 import IconControl from '../../IconControl.jsx';
 import StepList from '../../setup/StepList.jsx';
+import useWide from '../../useWide.js';
 import { rememberReturn, useAuth } from '../../auth.jsx';
 import KeptAnswer from '../../setup/KeptAnswer.jsx';
 import { clearRequestKeptAnswers, readKeptAnswer } from '../../setup/keptAnswers.js';
@@ -97,6 +98,7 @@ export default function Setup() {
 function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   const [search] = useSearchParams();
   const navigate = useNavigate();
+  const wide = useWide();
   const location = useLocation();
   const step = stepByPath(stepPath);
   const { app, setApp, error, reading, reload, retryRead } = useApplication(orgId, appId);
@@ -271,6 +273,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
   return (
     <div className="setup">
       <StepList
+        wide={wide}
         steps={steps}
         chosen={chosen}
         step={step}
@@ -284,7 +287,7 @@ function SetupRequest({ user, signOut, orgId, appId, stepPath }) {
         onGo={(e, target) => { e.preventDefault(); go(setupPath(orgId, appId, target), 'leave'); }}
       />
       <section className="step-body" aria-labelledby="step-title">
-        <p className="muted">Step {index + 1}{chosen ? ` of ${steps.length}` : ''}</p>
+        {wide ? <p className="muted">Step {index + 1}{chosen ? ` of ${steps.length}` : ''}</p> : null}
         <div className="step-heading">
           <PageHeading id="step-title" tabIndex={-1}>{step.title}</PageHeading>
           <IconControl icon="close" label="Close setup" to={statusPath(orgId, appId)} aria-disabled={navigating || undefined}

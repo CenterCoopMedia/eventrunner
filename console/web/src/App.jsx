@@ -4,7 +4,7 @@ import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, matchPath, useLoc
 import { AuthProvider, forgetReturn, rememberReturn, signInErrorMessage, useAuth } from './auth.jsx';
 import SignIn from './pages/SignIn.jsx';
 import LoadingState from './LoadingState.jsx';
-import ReportProblem from './ReportProblem.jsx';
+import Account from './Account.jsx';
 import RouteBoundary, { lazyPage } from './RouteBoundary.jsx';
 import { SetupSaveContext } from './setup/useAutosave.js';
 import { clearKeptAnswers } from './setup/keptAnswers.js';
@@ -103,13 +103,7 @@ function Layout() {
       <header className="masthead">
         <div className="masthead-inner">
           <Link to="/" className="brand">{MARK}<span>Event Runner</span></Link>
-          {user ? (
-            <div className="account">
-              <span className="account-email">{user.email}</span>
-              {user.emailVerified ? <ReportProblem /> : null}
-              <BusyButton className="button quiet" busy={signingOut} pending="Signing out…" onClick={leave}>Sign out</BusyButton>
-            </div>
-          ) : null}
+          {user ? <Account user={user} signingOut={signingOut} onSignOut={leave} /> : null}
         </div>
       </header>
       <main id="main" tabIndex={-1} className="page">

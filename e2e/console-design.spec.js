@@ -155,14 +155,25 @@ for (const width of [375, 1280]) for (const mode of ['light', 'dark']) {
       page.off('response', fontResponse);
       if (phase === 'before') continue;
       if (width === 375) {
-        const email = await page.locator('.account-email').boundingBox();
+        // The brand and one account button share a row, and the rest is behind the button.
+        const account = page.getByRole('button', { name: 'Account', exact: true });
         const brand = await page.locator('.brand').boundingBox();
-        const report = await page.getByRole('button', { name: 'Report a problem', exact: true }).boundingBox();
-        const signOut = await page.getByRole('button', { name: 'Sign out', exact: true }).boundingBox();
-        expect(email.y + email.height).toBeLessThanOrEqual(report.y);
-        expect(signOut.y).toBeCloseTo(report.y, 1);
-        expect(report.x).toBeCloseTo(email.x, 1);
-        expect(email.x).toBeCloseTo(brand.x, 1);
+        const closed = await account.boundingBox();
+        expect(closed.y).toBeCloseTo(brand.y, 1);
+        await account.click();
+        await expect(page.locator('.account-email')).toBeVisible();
+        for (const control of [account, page.getByRole('button', { name: 'Report a problem', exact: true }),
+          page.getByRole('button', { name: 'Sign out', exact: true })]) {
+          const box = await control.boundingBox();
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+        }
+        await page.screenshot({ path: path.join(EVIDENCE, `console-account-menu-${width}-${mode}.png`) });
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.account-menu')).toHaveCount(0);
+        await expect(account).toBeFocused();
       }
       expect(fontResponses).toContain(200);
       expect(await page.evaluate(() => [...globalThis.document.fonts].some((face) => face.family.replace(/["']/g, '') === 'Source Sans 3' && face.status === 'loaded'))).toBe(true);
