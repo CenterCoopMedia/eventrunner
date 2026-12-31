@@ -103,23 +103,24 @@ test('deploy validation receives the selected client, not a project id', () => {
   assert.equal(validation.includes('vars.EVENT_DEPLOY_CLIENT'), false);
 });
 
-test('no job of a client deploy starts before the guard', () => {
+test('keep every cloud job and artifact consumer behind the guard', () => {
   const jobs = [...workflow.slice(workflow.indexOf('jobs:\n')).matchAll(/\n {2}([a-z0-9-]+):\n/g)].map((match) => match[1]);
   const needs = (name) => (job(name).match(/\n {4}needs: \[?([^\]\n]+)/)?.[1] ?? '').split(',').map((need) => need.trim()).filter(Boolean);
   const reachesGuard = (name) => name === 'guard' || needs(name).some(reachesGuard);
   assert.ok(jobs.length > 5);
-  for (const name of jobs) assert.ok(reachesGuard(name), `${name} can start before the guard`);
+  for (const name of jobs.filter((name) => name !== 'shared')) assert.ok(reachesGuard(name), `${name} can start before the guard`);
 });
 
-test('every job after the guard checks out the requested commit, and nothing else reads the head of main', () => {
+test('check out the requested revision except where the guard and pack verify it against main', () => {
   const dispatch = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
   assert.match(dispatch, /inputs\.sha && format\(' \{0\}', inputs\.sha\) \|\| ''\) \}\}\n/);
   assert.match(dispatch, /\n {6}sha: \$\{\{ inputs\.sha \}\}\n/);
   assert.match(workflow, /\n {2}EVENT_DEPLOY_SHA: \$\{\{ inputs\.sha \|\| github\.sha \}\}\n/);
-  assert.equal(workflow.match(/github\.sha|GITHUB_SHA/g).length, 1);
+  const afterVerification = workflow.replace(job('guard'), '').replace(job('shared'), '');
+  assert.equal(afterVerification.match(/github\.sha|GITHUB_SHA/g).length, 1);
   // The guard's own code comes from the head of main.
   assert.doesNotMatch(job('guard'), / ref: /);
-  const checkouts = workflow.replace(job('guard'), '').split('uses: actions/checkout@').slice(1);
+  const checkouts = afterVerification.split('uses: actions/checkout@').slice(1);
   assert.ok(checkouts.length > 5);
   for (const checkout of checkouts) assert.match(checkout, /^\S+ # \S+\n {8}with:\n {10}ref: \$\{\{ env\.EVENT_DEPLOY_SHA \}\}\n/);
 });
@@ -177,7 +178,7 @@ test('storage rules deploy does not grant project IAM', () => {
  * its `if`, a job is skipped when any job before it, near or far, did not
  * succeed, and a skipped job did not. `skipped` names jobs with nothing to do.
  */
-function jobResults(file, { skipped = [], failed = [], inputs = {} } = {}) {
+function jobResults(file, { skipped = [], failed = [], inputs = {}, deployed = true } = {}) {
   const { load } = require('js-yaml');
   const { jobs } = load(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', file), 'utf8'));
   const needsOf = (name) => [].concat(jobs[name].needs || []);
@@ -190,11 +191,13 @@ function jobResults(file, { skipped = [], failed = [], inputs = {} } = {}) {
     const condition = String(jobs[name].if ?? 'success()').replace(/^\$\{\{|\}\}$/g, '');
     const needs = Object.fromEntries(needsOf(name).map((need) => [need, { result: results[need], outputs: {
       indexes: String(!skipped.includes('indexes')), functions: String(!skipped.includes('functions')), 'publisher-enabled': String(!skipped.includes('publisher')),
+      'deployed-shas': deployed ? 'a'.repeat(40) : '',
     } }]));
     const script = condition
       .replace(/needs\.([a-z-]+)\.result/g, "needs['$1'].result")
       .replace(/needs\.([a-z-]+)\.outputs\.([a-z-]+)/g, "needs['$1'].outputs['$2']");
-    const state = { success: () => succeeded, always: () => true, cancelled: () => false, needs, inputs: { retire_functions: '', ...inputs } };
+    const github = { ref: 'refs/heads/main', event: { repository: { fork: false } } };
+    const state = { success: () => succeeded, always: () => true, cancelled: () => false, github, needs, inputs: { retire_functions: '', ...inputs } };
     const met = Boolean(new Function(...Object.keys(state), `return (${script});`)(...Object.values(state)));
     const allowed = /\b(?:success|always|cancelled|failure)\(/.test(condition) || succeeded;
     results[name] = met && allowed ? (failed.includes(name) ? 'failure' : 'success') : 'skipped';
@@ -279,13 +282,32 @@ test('the new build uses initial function creation and checks the native Hosting
 
 test('the first new-site cloud read retries permissions before the writers can start', () => {
   const { jobs } = require('js-yaml').load(workflow);
-  const shared = jobs.shared.steps;
-  const setup = shared.findIndex(({ uses }) => uses?.startsWith('google-github-actions/setup-gcloud@'));
-  const auth = shared.findIndex(({ uses }) => uses?.startsWith('google-github-actions/auth@'));
-  const read = shared.findIndex(({ run }) => run === 'node scripts/check-deploy-identity.cjs');
+  const validation = jobs['validate-env'].steps;
+  const setup = validation.findIndex(({ uses }) => uses?.startsWith('google-github-actions/setup-gcloud@'));
+  const auth = validation.findIndex(({ uses }) => uses?.startsWith('google-github-actions/auth@'));
+  const read = validation.findIndex(({ run }) => run === 'node scripts/check-deploy-identity.cjs');
   assert.ok(setup >= 0 && setup < auth && auth < read);
-  for (const index of [setup, auth, read]) assert.equal(shared[index].if, "inputs.provision && inputs.provision_run_id != ''");
-  for (const name of ['changes', 'provision', 'functions', 'publisher', 'content']) assert.ok(jobs[name].needs.includes('shared'), name);
+  for (const index of [setup, auth, read]) assert.equal(validation[index].if, "inputs.provision && inputs.provision_run_id != ''");
+  assert.equal(jobs['validate-env'].needs, 'guard');
+  for (const name of ['provision', 'functions', 'publisher', 'content']) assert.ok(jobs[name].needs.includes('validate-env'), name);
+  assert.match(jobs.changes.if, /needs\.guard\.outputs\.deployed-shas != ''/);
+  const first = jobResults('deploy-client.yml', { deployed: false, inputs: { provision: true, provision_run_id: '123' } });
+  assert.equal(first.changes, 'skipped');
+  assert.equal(first.functions, 'success');
+});
+
+test('Prepare artifacts in parallel without granting cloud access or executing an unverified checkout', () => {
+  const { jobs } = require('js-yaml').load(workflow);
+  const { shared, changes } = jobs;
+  assert.equal(shared.needs, undefined);
+  assert.deepEqual(shared.permissions, { contents: 'read' });
+  assert.equal(shared.steps[0].with.ref, '${{ github.sha }}');
+  assert.equal(shared.steps[0].with['persist-credentials'], false);
+  assert.match(step('Check out the requested main revision'), /git merge-base --is-ancestor[^\n]+\n[\s\S]*git checkout --detach/);
+  assert.deepEqual(changes.needs, ['guard', 'shared']);
+  const refused = jobResults('deploy-client.yml', { failed: ['guard'] });
+  assert.equal(refused.shared, 'success');
+  for (const name of ['changes', 'functions', 'publisher', 'hosting']) assert.equal(refused[name], 'skipped');
 });
 
 test('web deployment passes the App Check site key and excludes the debug token', () => {

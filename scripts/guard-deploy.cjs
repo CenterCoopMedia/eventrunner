@@ -31,7 +31,6 @@ function deployJobs(environment) {
   return {
     workflow: 'deploy.yml',
     jobs: new Map([
-      ['Pack shared workspace', ''],
       ['Validate deploy-time environment', ''],
       ['Provision Firestore rules/indexes and Storage rules', 'Deploy Firestore rules, Firestore indexes, and Storage rules'],
       ['Deploy Firestore indexes', 'Deploy Firestore indexes'],
