@@ -1108,6 +1108,35 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
   assert.deepEqual(fake.state.auth.authorizedDomains, ['localhost', DOMAIN, `${PROJECT}.web.app`, `${PROJECT}.firebaseapp.com`]);
 });
 
+test('Hosting records that appear late are written while the first deploy runs', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  let bootstrap;
+  let recordsReady = false;
+  fake.deps.fetch = async (url, init) => {
+    const response = await fetch(url, init);
+    if (url.includes('/customDomains/') && !recordsReady) return answer({}, 404);
+    if (url.endsWith('/dispatches') && !bootstrap) {
+      [bootstrap] = fake.state.runs;
+      assert.equal(bootstrap.inputs.bootstrap, 'true');
+      bootstrap.status = 'in_progress';
+    }
+    return response;
+  };
+  fake.deps.sleep = async () => {
+    if (bootstrap?.status !== 'in_progress') return;
+    if (!recordsReady) {
+      recordsReady = true;
+      return;
+    }
+    assert.ok(fake.state.dns.some((record) => record.name === `_acme-challenge.${DOMAIN}`));
+    bootstrap.status = 'completed';
+  };
+
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.db.read('applications/a1').status, 'ready');
+});
+
 test('a new sender gets one owned DMARC monitoring record in its own subdomain', async () => {
   const fake = setup();
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);

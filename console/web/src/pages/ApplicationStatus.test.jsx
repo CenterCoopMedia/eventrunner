@@ -232,7 +232,7 @@ describe('ApplicationStatus', () => {
       await advanceClock(30_000);
       expect(reads).toBe(2);
       await act(async () => finishRead({ application: { ...running, build: { ...running.build, delayed: true } } }));
-      expect(screen.getByText('We are still working on your site. Some builds take longer.')).toBeInTheDocument();
+      expect(screen.getByText('We are still working on your site.')).toBeInTheDocument();
       expect(screen.getAllByRole('status').filter((node) => node.textContent.includes('Step 2 of 7'))).toHaveLength(1);
       await advanceClock(5000);
       await act(async () => finishRead({ application: { ...running, build: { failed: true, needsReconnect: false } } }));

@@ -1882,8 +1882,12 @@ function deployInputsChangedAt(ctx) {
  * Reuse checks the original build revision and any changed deploy inputs.
  * New deploys must contain the current provisioning revision.
  */
-async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
+async function deploy(ctx, { bootstrap, after, onWait, sameVersion = false, fresh = Boolean(ctx.publicConfig?.mount && (!ctx.resuming || ctx.mountInputsChanged)) }) {
   const { deps: { env, sleep }, settings: { environment } } = ctx;
+  const waitForDeploy = async () => {
+    await onWait?.();
+    await sleep(DEPLOY_WAIT_MS);
+  };
   const applicationCreatedAt = toMillis(ctx.app.createdAt);
   if (!Number.isFinite(applicationCreatedAt)) throw new Error('the request has no valid creation time');
   const cutoff = Number.isFinite(after) ? Math.max(applicationCreatedAt, after) : applicationCreatedAt;
@@ -1906,7 +1910,7 @@ async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Bool
       const afterInputs = Math.floor(Math.max(applicationCreatedAt, deployInputsChangedAt(ctx)) / 1000) * 1000;
       if (full && Date.parse(full.created_at) >= afterInputs && await deploymentHasRevision(ctx, full, wanted, headers)) {
         if (full.status !== 'completed') {
-          await sleep(DEPLOY_WAIT_MS);
+          await waitForDeploy();
           continue;
         }
         if (full.conclusion === 'success' && await matchesLiveDeployment(ctx, full, headers)) return 'verified the live site';
@@ -1922,7 +1926,7 @@ async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Bool
     const counts = latest && current && containsRevision
       && (dispatches === 0 ? !fresh : latest.id !== previous);
     if (counts && latest.status !== 'completed') {
-      await sleep(DEPLOY_WAIT_MS);
+      await waitForDeploy();
     } else if (counts && latest.conclusion === 'success'
         && (bootstrap || !ctx.resuming || await matchesLiveDeployment(ctx, latest, headers))) {
       if (dispatches > 1 && progress) {
@@ -1932,7 +1936,7 @@ async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Bool
       }
       return dispatches === 0 ? summary([]) : `succeeded on try ${dispatches}`;
     } else if (dispatches > 0 && !counts) {
-      await sleep(DEPLOY_WAIT_MS);
+      await waitForDeploy();
     } else {
       if (dispatches >= DEPLOY_ATTEMPTS) {
         throw Object.assign(new Error(`the deploy failed ${dispatches} times. Last run: ${latest.html_url}`), {
@@ -1957,7 +1961,7 @@ async function deploy(ctx, { bootstrap, after, sameVersion = false, fresh = Bool
         json: { ref: 'main', inputs: { client: environment, ...(env.GITHUB_RUN_ID ? { provision_run_id: env.GITHUB_RUN_ID } : {}), ...(bootstrap ? { provision: 'true', bootstrap: 'true' } : {}), ...(sameVersion ? { same_version: 'true' } : {}) } },
       });
       dispatches += 1;
-      await sleep(DEPLOY_WAIT_MS);
+      await waitForDeploy();
     }
   }
   throw Object.assign(new Error('the deploy did not finish in time. Retry the build later.'), {
@@ -2263,6 +2267,25 @@ async function stepReady(ctx) {
   return summary(notes);
 }
 
+async function stepFirstDeploy(ctx) {
+  let certificateIssued = false;
+  return deploy(ctx, {
+    bootstrap: true,
+    after: ctx.publicConfig?.mount ? deployInputsChangedAt(ctx) : undefined,
+    // Firebase can publish verification records after the first domain read.
+    // Apply them while the deploy runs, using the deploy's existing wait.
+    onWait: async () => {
+      if (certificateIssued) return;
+      const custom = await readWebAddress(ctx);
+      if (!custom) return;
+      const notes = [];
+      await writeVerificationRecords(ctx, custom, notes);
+      for (const note of notes) ctx.deps.log.log(`provision-client: ${note}`);
+      certificateIssued = ['CERT_PROPAGATING', 'CERT_ACTIVE'].includes(custom.cert?.state);
+    },
+  });
+}
+
 async function stepFullDeploy(ctx) {
   const result = await deploy(ctx, { bootstrap: false, after: deployInputsChangedAt(ctx) });
   if (ctx.eventMount?.publishedAt) {
@@ -2281,9 +2304,7 @@ const STEPS = Object.freeze([
   { id: 'email', label: 'Email', run: stepEmail },
   { id: 'tickets', label: 'Tickets', run: stepTickets },
   { id: 'environment', label: 'Deploy settings', run: stepEnvironment },
-  { id: 'first-deploy', label: 'First deploy', run: (ctx) => deploy(ctx, {
-    bootstrap: true, after: ctx.publicConfig?.mount ? deployInputsChangedAt(ctx) : undefined,
-  }) },
+  { id: 'first-deploy', label: 'First deploy', run: stepFirstDeploy },
   { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks },
   { id: 'seed', label: 'Site content and team', run: stepSeed },
   { id: 'certificate', label: 'Web address certificate', run: stepCertificate },
