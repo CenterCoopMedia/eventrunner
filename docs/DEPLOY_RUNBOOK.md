@@ -1537,6 +1537,12 @@ and a failed publisher row just means the snapshot is stale until the next publi
 
 ### 9.4 Cost
 
+On a client release the publisher compares the intended release and generated
+workspace with the ready Cloud Run job. A repeat can reuse the image when
+the job's settings and pinned digest still match. The publisher builds and
+updates the job when an input changes or the comparison cannot confirm a
+match. The first release with this check establishes the input fingerprint.
+
 The job runs on demand — once per CMS publish or other change named in §9, plus whatever an operator starts by hand. There is
 no idle cost: a Cloud Run job bills only while an execution is running, and it has no minimum
 instances and no request-serving footprint between executions. One execution is a few minutes of 2

@@ -563,11 +563,13 @@ jobs:
           # functions/package.json depends on this tarball by path — without
           # it the install cannot resolve the tree.
           name: shared-workspace-${{ inputs.client }}
-          path: .
+          path: ${{ runner.temp }}/publisher-workspace
       - name: Copy the shared tarball to every functions vendor folder
         # The root npm ci installs every workspace, and each one that
         # vendors the shared package needs its own copy.
-        run: node scripts/prepare-functions.cjs --copy
+        run: |
+          cp -a "$RUNNER_TEMP/publisher-workspace/." .
+          node scripts/prepare-functions.cjs --copy
       - name: Authenticate to Google Cloud (Workload Identity Federation)
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
@@ -599,29 +601,6 @@ jobs:
             echo '::error::Cannot verify the functions runtime grant on site-publisher. Complete Deploy Runbook §9.1.' >&2
             exit 1
           fi
-      - name: Build and push the site-publisher image
-        # Built on the runner and pushed straight to Artifact Registry
-        # rather than through Cloud Build: the deploy service account then
-        # needs artifactregistry.writer and nothing more, instead of the
-        # Cloud Build service agent, a staging bucket, and the broader
-        # permissions a Cloud Build submission carries.
-        #
-        # Tagged with the commit SHA, never a floating tag: the Cloud Run
-        # job below pins that exact digest-bearing tag, so what a client's
-        # publisher runs is always identifiable from the deploy that put it
-        # there, and a rollback is a redeploy of the older commit.
-        env:
-          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
-          EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
-        run: |
-          set -euo pipefail
-          region="${EVENT_FIREBASE_REGION:-us-central1}"
-          image="${region}-docker.pkg.dev/${EVENT_FIREBASE_PROJECT_ID}/run-of-show/site-publisher:${EVENT_DEPLOY_SHA}"
-          gcloud auth configure-docker "${region}-docker.pkg.dev" --quiet
-          # Publish one image version per commit so the registry keeps four rollback images.
-          docker build --provenance=false --sbom=false -f publisher/Dockerfile --build-arg EVENT_BUILD_COMMIT="$EVENT_DEPLOY_SHA" -t "$image" .
-          docker push "$image"
-          echo "PUBLISHER_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Write the Cloud Run job environment
         # jq emits the env file rather than `--set-env-vars`, because
         # EVENT_ALLOWED_ORIGINS is comma-separated and gcloud's flag parser
@@ -725,7 +704,29 @@ jobs:
               EVENT_HTTP_ROUTES: $EVENT_HTTP_ROUTES
             } end)' > "$RUNNER_TEMP/publisher-env.json"
           echo "wrote $(jq -r 'keys | length' "$RUNNER_TEMP/publisher-env.json") variables"
+      - name: Compare the live publisher with this release
+        id: publisher-inputs
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+          EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
+          EVENT_PUBLISHER_SERVICE_ACCOUNT: ${{ vars.EVENT_PUBLISHER_SERVICE_ACCOUNT }}
+        run: node scripts/publisher-release.cjs check "$RUNNER_TEMP/publisher-env.json" "$RUNNER_TEMP/publisher-workspace"
+      - name: Build and push the site-publisher image
+        if: steps.publisher-inputs.outputs.update != 'false'
+        # Build on the runner with the existing registry writer grant.
+        env:
+          EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
+          EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
+        run: |
+          set -euo pipefail
+          region="${EVENT_FIREBASE_REGION:-us-central1}"
+          image="${region}-docker.pkg.dev/${EVENT_FIREBASE_PROJECT_ID}/run-of-show/site-publisher:${EVENT_DEPLOY_SHA}"
+          gcloud auth configure-docker "${region}-docker.pkg.dev" --quiet
+          # Publish one image version per commit so the registry keeps four rollback images.
+          docker build --provenance=false --sbom=false -f publisher/Dockerfile --build-arg EVENT_BUILD_COMMIT="$EVENT_DEPLOY_SHA" -t "$image" .
+          docker push "$image"
       - name: Update the Cloud Run job
+        if: steps.publisher-inputs.outputs.update != 'false'
         # --service-account is the whole least-privilege story: the job runs
         # as an account scoped to this one project's Firestore, Storage, and
         # Hosting (docs/DEPLOY_RUNBOOK.md §9), never as the deploy identity
@@ -742,22 +743,8 @@ jobs:
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.EVENT_FIREBASE_PROJECT_ID }}
           EVENT_FIREBASE_REGION: ${{ vars.EVENT_FIREBASE_REGION }}
           EVENT_PUBLISHER_SERVICE_ACCOUNT: ${{ vars.EVENT_PUBLISHER_SERVICE_ACCOUNT }}
-        run: |
-          set -euo pipefail
-          region="${EVENT_FIREBASE_REGION:-us-central1}"
-          gcloud run jobs update site-publisher \
-            --image "$PUBLISHER_IMAGE" \
-            --command="" \
-            --region "$region" \
-            --project "$EVENT_FIREBASE_PROJECT_ID" \
-            --service-account "$EVENT_PUBLISHER_SERVICE_ACCOUNT" \
-            --env-vars-file "$RUNNER_TEMP/publisher-env.json" \
-            --task-timeout=30m \
-            --max-retries=0 \
-            --parallelism=1 \
-            --tasks=1 \
-            --cpu=2 \
-            --memory=4Gi
+          PUBLISHER_INPUTS_KEY: ${{ steps.publisher-inputs.outputs.key }}
+        run: node scripts/publisher-release.cjs update "$RUNNER_TEMP/publisher-env.json"
 
   content:
     name: Generate content snapshot

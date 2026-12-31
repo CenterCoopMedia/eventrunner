@@ -68,8 +68,13 @@ test('deployment artifacts carry archive and matching lockfiles before npm ci', 
   assert.ok(consumers.length >= 3);
   for (const job of consumers) {
     const download = job.indexOf('actions/download-artifact');
-    assert.match(job.slice(download), /path: \.(?:\r?\n|$)/, `${job.split('\n')[0]} restores archive and locks at the repository root`);
     const copy = job.indexOf('node scripts/prepare-functions.cjs --copy');
+    if (/^\s*publisher:/.test(job)) {
+      assert.match(job.slice(download, copy), /path: \$\{\{ runner\.temp \}\}\/publisher-workspace\n/);
+      assert.match(job.slice(download, copy), /cp -a "\$RUNNER_TEMP\/publisher-workspace\/\." \./);
+    } else {
+      assert.match(job.slice(download), /path: \.(?:\r?\n|$)/, `${job.split('\n')[0]} restores archive and locks at the repository root`);
+    }
     assert.ok(copy > download, `${job.split('\n')[0]} copies after the download`);
     const install = job.indexOf('run: npm ci');
     if (install !== -1) assert.ok(copy < install, `${job.split('\n')[0]} copies before npm ci`);

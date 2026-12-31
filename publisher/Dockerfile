@@ -21,7 +21,7 @@
 # (npm run prepare:functions) — functions/package.json depends on it by
 # path, so `npm ci` cannot resolve the workspace tree without it.
 
-FROM mirror.gcr.io/library/node:22.23.5-slim
+FROM mirror.gcr.io/library/node:22.23.5-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
 
 # vite and firebase-tools are devDependencies of the workspace root: the
 # job BUILDS the site, so a production-only install has nothing to build

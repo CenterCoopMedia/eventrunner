@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { buildVersion } = require('../apps/web/buildVersion.js');
 const { functionsEnv } = require('./functions-env.cjs');
+const { updateArgs } = require('./publisher-release.cjs');
 
 // Normalized to LF: every marker and pattern below matches on literal
 // `\n`, and a CRLF checkout (the Windows git default) would otherwise
@@ -425,12 +426,15 @@ test('the publisher image is built into the client\'s own Artifact Registry, tag
 
 test('the Cloud Run job runs as the client\'s own publisher service account', () => {
   const deploy = step('Update the Cloud Run job');
-  assert.match(deploy, /--service-account "\$EVENT_PUBLISHER_SERVICE_ACCOUNT"/);
-  assert.match(deploy, /--command=""/);
-  assert.match(deploy, /--task-timeout=30m/);
+  assert.match(deploy, /EVENT_PUBLISHER_SERVICE_ACCOUNT: \$\{\{ vars\.EVENT_PUBLISHER_SERVICE_ACCOUNT \}\}/);
+  assert.match(deploy, /node scripts\/publisher-release\.cjs update/);
+  const args = updateArgs({ serviceAccount: 'publisher@example.invalid' });
+  assert.equal(args[args.indexOf('--service-account') + 1], 'publisher@example.invalid');
+  assert.ok(args.includes('--command='));
+  assert.ok(args.includes('--task-timeout=1800s'));
   // publish-site.cjs is idempotent, but a silent retry would hide a
   // flapping publish; cmsPublish already records and alerts on failure.
-  assert.match(deploy, /--max-retries=0/);
+  assert.ok(args.includes('--max-retries=0'));
 });
 
 test('the job environment is written with jq, because EVENT_ALLOWED_ORIGINS contains commas', () => {
@@ -443,8 +447,10 @@ test('the job environment is written with jq, because EVENT_ALLOWED_ORIGINS cont
   // gcloud's --set-env-vars parser splits on commas, which would shred
   // EVENT_ALLOWED_ORIGINS; the job must be deployed from the file instead.
   const deploy = step('Update the Cloud Run job');
-  assert.match(deploy, /--env-vars-file "\$RUNNER_TEMP\/publisher-env\.json"/);
-  assert.doesNotMatch(deploy, /--set-env-vars/);
+  assert.match(deploy, /update "\$RUNNER_TEMP\/publisher-env\.json"/);
+  const args = updateArgs({ envFile: '/publisher-env.json' });
+  assert.equal(args[args.indexOf('--env-vars-file') + 1], '/publisher-env.json');
+  assert.ok(!args.includes('--set-env-vars'));
 });
 
 for (const name of ['EVENT_GOOGLE_SITE_VERIFICATION_FILES', 'EVENT_OFFLINE_COPY']) test(`${name} reaches workflow and publisher Hosting deploys`, () => {
@@ -464,7 +470,12 @@ test('publisher deployment checks the pre-provisioned registry and job executor 
   assert.match(check, /--arg member "serviceAccount:\$\{runtime_sa\}"/);
   assert.match(check, /-compute@developer\.gserviceaccount\.com/);
   assert.match(check, /gcloud projects describe .* --format='value\(projectNumber\)'/);
-  assert(publisher.indexOf('Check site-publisher provisioning') < publisher.indexOf('Build and push the site-publisher image'));
+  const positions = ['Check site-publisher provisioning', 'Write the Cloud Run job environment', 'Compare the live publisher with this release',
+    'Build and push the site-publisher image', 'Update the Cloud Run job'].map((name) => publisher.indexOf(name));
+  assert.ok(positions[0] >= 0);
+  assert.ok(positions.every((position, i) => i === 0 || position > positions[i - 1]));
+  assert.match(step('Build and push the site-publisher image'), /if: steps\.publisher-inputs\.outputs\.update != 'false'/);
+  assert.match(step('Update the Cloud Run job'), /if: steps\.publisher-inputs\.outputs\.update != 'false'/);
   assert.doesNotMatch(publisher, /repositories create|run jobs (create|deploy|add-iam-policy-binding|set-iam-policy)/);
 });
 
@@ -477,7 +488,7 @@ test('the functions runtime learns about the publisher only when the client enab
 
 test('the job name in the workflow matches the one the shared config pins', () => {
   const { SITE_PUBLISHER_JOB_NAME } = require('../packages/shared/src/config/deploy.cjs');
-  assert.match(workflow, new RegExp(`gcloud run jobs update ${SITE_PUBLISHER_JOB_NAME}`));
+  assert.deepEqual(updateArgs({}).slice(0, 4), ['run', 'jobs', 'update', SITE_PUBLISHER_JOB_NAME]);
 });
 
 test('no continue-on-error key anywhere, publisher included', () => {
