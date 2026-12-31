@@ -431,7 +431,7 @@
   },
   "apps/web/src/admin/components/ThemeProof.jsx": {
     "comments/no-history": {
-      "count": 11
+      "count": 12
     }
   },
   "apps/web/src/admin/components/TicketAccessPanel.jsx": {
@@ -4385,7 +4385,7 @@
   },
   "scripts/ticket-grants.cjs": {
     "comments/no-history": {
-      "count": 4
+      "count": 5
     }
   },
   "scripts/vendor-winkfold-avatars.mjs": {

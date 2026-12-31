@@ -13,14 +13,14 @@ const MESSAGE = 'This comment holds history: "{{found}}". Put a ruling, review f
 const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
 const HISTORY = new RegExp([
   '(?<![\\w&#/])#\\d{1,5}\\b',
-  '\\b(?:issue|PR|pull request)\\s+\\d+\\b',
+  '\\b(?:[Ii]ssue|PR|[Pp]ull request)\\s+\\d+\\b',
   '\\beventrunner\\/(?:issues|pull)\\/\\d+',
   '(?<![\\w/\'-])20\\d\\d-\\d\\d-\\d\\d(?![\\w-])',
   `\\b${MONTH}\\.?\\s+\\d{1,2},\\s+20\\d\\d\\b`,
-  '\\brulings?\\b',
-  '\\b(?:owner|coordinator|maintainer)(?:\\s+|-)(?:review|rule|decision|decided|approved|condition|calibration)s?\\b',
-  '\\breview\\s+(?:finding|decision|round)s?\\b',
-  '\\b(?:adversarial|connector|independent)\\s+review\\b',
+  '\\b[Rr]ulings?\\b',
+  '\\b(?:[Oo]wner|[Cc]oordinator|[Mm]aintainer)(?:\\s+|-)(?:review|rule|decision|decided|approved|condition|calibration)s?\\b',
+  '\\b[Rr]eview\\s+(?:finding|decision|round)s?\\b',
+  '\\b(?:[Aa]dversarial|[Cc]onnector|[Ii]ndependent)\\s+review\\b',
   '\\bP[0-3](?:-\\d+)?\\b(?=\\)|\\s+finding|:)',
 ].join('|'), 'g');
 
@@ -28,7 +28,7 @@ const blank = (text) => ' '.repeat(text.length);
 /** The words of a comment at their own offsets, without line marks and quoted examples. */
 const wordsOf = (text) => text
   .replace(/\r?\n[ \t]*(?:\/\/|\*(?!\/))?/g, blank)
-  .replace(/"[^"]{1,80}"|`[^`]{1,80}`|“[^”]{1,80}”/g, blank);
+  .replace(/"[^"]+"|`[^`]+`|“[^”]+”/g, blank);
 
 const noHistory = {
   meta: { type: 'suggestion', schema: [], messages: { history: MESSAGE } },

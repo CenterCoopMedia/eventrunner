@@ -17,6 +17,7 @@ test('a comment with the history of a decision is refused, once for each part', 
   const cases = [
     ['// Keep the old order (#17).', ['1 #17']],
     ['// Keep the old order (issue 2935).', ['1 issue 2935']],
+    ['// Owner decision: keep the old order.', ['1 Owner decision']],
     ['/*\n * Keep the old order\n * (owner\n * decision, Dec. 2, 2026).\n */', ['3 owner decision', '4 Dec. 2, 2026']],
     ['// The coordinator approved this on review: a review\n// finding, 2026-12-02.', ['1 coordinator approved', '1 review finding', '2 2026-12-02']],
   ];
@@ -31,6 +32,7 @@ test('a fact, a quoted example, a string and a test pass', async () => {
   const facts = [
     '// Google can report a finished deploy a moment later.',
     '// The label reads "May 13, 2027" or `2027-05-13`.',
+    `// The email says "${'Your seat is held. '.repeat(6)}Pay before May 13, 2027."`,
     '// The plan is in docs/plans/2026-08-27-admin-story.md and ADR 0006.',
     '// Works around https://github.com/firebase/firebase-tools/issues/2935 and nodejs/node#17.',
     "exports.a = 'See issue 2935, May 13, 2027';",
