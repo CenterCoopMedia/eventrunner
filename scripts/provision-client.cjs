@@ -2697,6 +2697,7 @@ async function recordFailure(ctx, step, message, { needsHelp = false, needsRecon
     tx.set(ctx.recordRef, { state: 'failed', failedStep: step?.id || null, needsReconnect, error, steps: ctx.steps,
       finishedAt: at, updatedAt: at, ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}) }, { merge: true });
     tx.update(appRef, { buildStart: { state: 'failed', at: current?.at ?? at,
+      ...(current?.testMode === undefined ? {} : { testMode: current.testMode }),
       ...(ctx.attemptId ? { attemptId: ctx.attemptId } : {}), ...(runId ? { runId } : {}),
       ...(needsHelp ? { needsHelp } : {}), ...(reason ? { reason } : {}) } });
     return true;
@@ -2886,7 +2887,7 @@ async function checkProvisionCapacity({ appId, deps }) {
   const [appSnap, buildSnap, settings] = await Promise.all([appRef.get(), recordRef.get(), readConsoleSettings(db)]);
   const app = appSnap.data();
   const build = buildSnap.data();
-  if (!isProvisionAttemptOpen(app, build, attemptId)) return 0;
+  if (!isProvisionAttemptOpen(app, build, attemptId, env.GITHUB_RUN_ID)) return 0;
   const siteSettings = await buildSettings(db, appId, app, build?.resources);
   const frozen = reviewedAnswers(app);
   const name = siteNameOf(app);
@@ -2911,7 +2912,7 @@ async function checkProvisionCapacity({ appId, deps }) {
   const checks = [postmark, postmarkDomains, dns, billing, project, ...firebase, github];
   const confirmed = await db.runTransaction(async (tx) => {
     const [latest, record] = await Promise.all([tx.get(appRef), tx.get(recordRef)]);
-    if (!isProvisionAttemptOpen(latest.data(), record.data(), attemptId)) return false;
+    if (!isProvisionAttemptOpen(latest.data(), record.data(), attemptId, env.GITHUB_RUN_ID)) return false;
     tx.set(recordRef, {
       ...(!record.exists ? { state: 'queued', resources: { dnsInventoryComplete: true } } : {}),
       capacityPreflight: { checkedAt: new Date(now()), checks },
@@ -2973,15 +2974,24 @@ async function runSteps(ctx, previous) {
   }
 }
 
-function isProvisionAttemptOpen(app, build, attemptId) {
+function isProvisionAttemptOpen(app, build, attemptId, runId) {
+  const start = app?.buildStart;
   return CONSOLE_REQUEST_GROUPS.building.includes(app?.status) && build?.state !== 'running'
-    && (!attemptId || (app.buildStart?.attemptId === attemptId && build?.attemptId !== attemptId));
+    && (!attemptId || (start?.attemptId === attemptId && build?.attemptId !== attemptId && start.state !== 'failed'
+      && (start.state !== 'claimed' || start.runId === runId)));
 }
 
 /** A queued duplicate can exit cleanly before it starts provisioning. */
-async function guardProvisionAttempt({ appId, attemptId, db }) {
-  const [app, build] = await Promise.all([db.collection('applications').doc(appId).get(), db.collection(BUILD_COLLECTION).doc(appId).get()]);
-  return isProvisionAttemptOpen(app.data(), build.data(), attemptId);
+async function guardProvisionAttempt({ appId, attemptId, runId, db }) {
+  const ref = db.collection('applications').doc(appId);
+  const buildRef = db.collection(BUILD_COLLECTION).doc(appId);
+  return db.runTransaction(async (tx) => {
+    const [app, build] = await Promise.all([tx.get(ref), tx.get(buildRef)]);
+    if (!isProvisionAttemptOpen(app.data(), build.data(), attemptId, runId)) return false;
+    const start = app.data().buildStart;
+    if (attemptId && runId && start.state !== 'claimed') tx.update(ref, { buildStart: { ...start, state: 'claimed', runId } });
+    return true;
+  });
 }
 
 function hasStartedBuild(build) {
@@ -3054,7 +3064,7 @@ async function provision({ appId, testMode = false, deps }) {
     const current = appSnap.data();
     const build = buildSnap.data();
     if (!CONSOLE_REQUEST_GROUPS.building.includes(current?.status)) return 'changed';
-    if (!isProvisionAttemptOpen(current, build, attemptId)) return 'duplicate';
+    if (!isProvisionAttemptOpen(current, build, attemptId, env.GITHUB_RUN_ID)) return 'duplicate';
     ctx.resources = resourcesForBuild(build);
     tx.set(recordRef, {
       appId,
@@ -3081,7 +3091,7 @@ async function provision({ appId, testMode = false, deps }) {
       environmentClaim: previous.exists ? previous.data().environmentClaim || null : null,
       resources: ctx.resources,
     });
-    tx.update(ref, { buildStart: { state: 'started', at: current.buildStart?.at ?? at,
+    tx.update(ref, { buildStart: { state: 'claimed', at: current.buildStart?.at ?? at, testMode,
       ...(attemptId ? { attemptId } : {}), ...(env.GITHUB_RUN_ID ? { runId: env.GITHUB_RUN_ID } : {}) } });
     return 'claimed';
   });
@@ -4187,7 +4197,7 @@ async function main(argv = process.argv.slice(2), env = process.env, makeDeps = 
   if (args.checkCapacity) return checkProvisionCapacity({ appId: args.appId, deps });
   if (args.guardAttempt) {
     if (!APP_ID_RE.test(env.PROVISION_ATTEMPT_ID || '')) return 2;
-    console.log(`proceed=${await guardProvisionAttempt({ appId: args.appId, attemptId: env.PROVISION_ATTEMPT_ID, db: deps.db })}`);
+    console.log(`proceed=${await guardProvisionAttempt({ appId: args.appId, attemptId: env.PROVISION_ATTEMPT_ID, runId: env.GITHUB_RUN_ID, db: deps.db })}`);
     return 0;
   }
   if (args.markStopped) return markStopped({ appId: args.appId, runId: env.GITHUB_RUN_ID, deps });

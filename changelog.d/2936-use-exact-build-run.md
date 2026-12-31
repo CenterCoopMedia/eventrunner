@@ -1,3 +1,3 @@
 ### Fixed
 
-- Use the saved GitHub run to track and stop site builds. Keep a build waiting for confirmation after a lost start reply so a retry cannot start a second build (#2936).
+- Use the saved GitHub run to track and stop site builds. If the start reply is lost, the Console checks for the run before resending the same build request. Only one run can claim the build (#2936).

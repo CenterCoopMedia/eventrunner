@@ -104,20 +104,20 @@ async function retryBuild(deps, { body, user }) {
       });
     }
     const at = new Date(now());
-    tx.update(ref, { buildStart: { state: 'pending', at, attemptId } });
+    tx.update(ref, { buildStart: { state: 'pending', at, attemptId, testMode } });
     if (buildSnap.exists) tx.update(buildRef, { state: 'queued', updatedAt: at });
     tx.create(db.collection('console_audit').doc(), { action: 'build-retried', appId, by: user.uid, at });
     return { app: data };
   });
   if (result.body) return result;
   const { app } = result;
-  const started = await runStartBuild(
+  const startResult = await runStartBuild(
     { log: console, now, ...deps },
-    { orgId: app.orgId, appId, eventName: requestTitle(reviewedAnswers(app)), by: user.uid, attemptId },
+    { orgId: app.orgId, appId, eventName: requestTitle(reviewedAnswers(app)), by: user.uid, attemptId, testMode },
   );
-  if (started) return { body: { started } };
+  if (startResult === true) return { body: { started: true } };
   const start = (await ref.get()).data()?.buildStart;
-  return { body: { started, ...(start && start.state !== 'failed' ? { stillBuilding: true } : {}), ...(start?.needsHelp ? { needsHelp: true } : {}) } };
+  return { body: { started: false, ...(start && start.state !== 'failed' ? { stillBuilding: true } : {}), ...(start?.needsHelp ? { needsHelp: true } : {}) } };
 }
 
 async function saveRunObservation(db, appId, at, { attemptId, previousRunId, run, repository }) {
@@ -129,18 +129,20 @@ async function saveRunObservation(db, appId, at, { attemptId, previousRunId, run
     const build = buildSnap.data();
     if (!app || !RETRY_STATUSES.includes(app.status) || canRetryBuild(app, build)) return false;
     if (app.buildStart?.attemptId !== attemptId || currentBuildRunId(app, build, repository) !== previousRunId) return false;
-    if (!run && app.buildStart?.state === 'unresolved') return false;
+    if (!run && app.buildStart?.state === 'unresolved') return 'unresolved';
     const ended = run?.status === 'completed' && Boolean(run.conclusion);
     const state = ended ? 'failed' : run ? 'started' : 'unresolved';
     const startedAt = app.buildStart?.at ?? build?.startedAt ?? new Date(at);
-    tx.update(ref, { buildStart: { state, at: startedAt, ...(attemptId ? { attemptId } : {}), ...(run ? { runId: String(run.id) } : {}) } });
-    if (!ended) return false;
+    const testMode = app.buildStart?.testMode;
+    tx.update(ref, { buildStart: { state, at: startedAt, ...(attemptId ? { attemptId } : {}),
+      ...(run ? { runId: String(run.id) } : {}), ...(testMode === undefined ? {} : { testMode }) } });
     const when = new Date(at);
+    if (!ended) return state;
     if (build?.state === 'running') tx.update(buildRef, { state: 'failed', finishedAt: when, updatedAt: when });
     tx.create(db.collection('console_audit').doc(), {
       action: 'build-run-ended', appId, by: 'build-watch', at: when, runId: String(run.id), conclusion: run.conclusion,
     });
-    return true;
+    return state;
   });
 }
 
@@ -175,12 +177,19 @@ async function reconcileBuildRuns(deps) {
         } else {
           if (!since) continue;
           const runs = await provisionRuns.findProvisionRuns(title, since);
-          if (runs.length === 1 && matchesProvisionRun(runs[0], title) && Number.isSafeInteger(runs[0].id) && runs[0].id > 0) run = runs[0];
+          const matches = runs.filter((item) => matchesProvisionRun(item, title) && Number.isSafeInteger(item.id) && item.id > 0);
+          run = matches.find((item) => item.status !== 'completed') || matches[0];
+          if (runs.length && !run) continue;
         }
-        if (!(await saveRunObservation(db, doc.id, at, { attemptId, previousRunId: runId, run, repository }))) continue;
-        const notice = { orgId: app.orgId, appId: doc.id, eventName: requestTitle(reviewedAnswers(app)) };
+        const state = await saveRunObservation(db, doc.id, at, { attemptId, previousRunId: runId, run, repository });
+        if (state !== 'failed' && state !== 'unresolved') continue;
+        const notice = { orgId: app.orgId, appId: doc.id, eventName: requestTitle(reviewedAnswers(app)), site: siteNameOf(app) };
+        if (state === 'unresolved') {
+          await runStartBuild({ log, now, ...deps }, { ...notice, attemptId, by: 'build-watch', testMode: app.buildStart.testMode });
+          continue;
+        }
         flagged.push(doc.id);
-        await notifyOperators({ log, ...deps }, { ...notice, site: siteNameOf(app), kind: 'build-run-failed',
+        await notifyOperators({ log, ...deps }, { ...notice, kind: 'build-run-failed',
           failedStep: build?.state === 'running' ? build.steps?.at(-1)?.id : 'dispatch',
           runUrl: run.html_url,
           problem: `GitHub recorded ${run.conclusion} before the build reported its result. Read the run log.` });

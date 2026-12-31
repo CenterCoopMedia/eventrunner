@@ -208,7 +208,7 @@ async function acceptAgreement(deps, { body, user }) {
       submittedAt: at,
       submittedBy: user.uid,
       agreementAcceptance: { id: recordRef.id, kind, version, sha256, name, legalName, title, email: user.email, at },
-      buildStart: { state: 'pending', at, attemptId: recordRef.id },
+      buildStart: { state: 'pending', at, attemptId: recordRef.id, testMode },
       updatedAt: at,
       updatedBy: user.uid,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry('approved', at, user.uid)],
@@ -235,14 +235,14 @@ async function acceptAgreement(deps, { body, user }) {
     }
     throw new ConsoleError(409, 'billing-capacity', 'We saved your answers. Site setup is temporarily unavailable. Try again later.');
   }
-  const buildStarted = await isolated(log, 'the build start', () => runStartBuild(after, { orgId, appId, eventName, by: user.uid, attemptId: recordRef.id }));
+  const buildStart = await isolated(log, 'the build start', () => runStartBuild(after, { orgId, appId, eventName, by: user.uid, attemptId: recordRef.id, testMode }));
+  const buildStarted = buildStart === true;
   if (billingNotice) await sendBillingNotice();
   const told = [];
-  const emailed = buildStarted && await isolated(log, 'the Owners email', () => notifyOwners(after, {
+  const emailed = buildStart !== false && await isolated(log, 'the Owners email', () => notifyOwners(after, {
     orgId, appId, status: 'approved', eventName, onSent: (to) => told.push(to.trim().toLowerCase()),
   }));
   const copySent = await isolated(log, 'the copy', () => sendCopy(after, { user, orgId, appId, eventName, agreement, name, legalName, title, at }));
-  // runStartBuild has already told operators about a failed start.
   // An operator who is also an Owner has just read the same news. The operator list is in lower case.
   if (buildStarted) await isolated(log, 'the operators email', () => notifyOperators(after, { orgId, appId, eventName, kind: 'started', skip: told }));
   return { body: { status: 'approved', acceptanceId: recordRef.id, copySent, emailed, buildStarted } };

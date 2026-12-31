@@ -432,6 +432,7 @@ function buildHandlers({ startBuild } = {}) {
         ...(spec.github ? { dispatchWorkflow: workflowDispatcher() } : {}),
         ...(spec.inspectRun ? {
           provisionRuns: createDeploymentRuns({ env: process.env, privateKey: githubAppKey.value(), fetch: globalThis.fetch, permissions: { actions: 'read' } }),
+          startBuild: buildStarter(),
         } : {}),
       });
     });

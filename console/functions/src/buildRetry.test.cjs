@@ -193,9 +193,13 @@ test('a saved run ends on the first terminal result even while still queued', as
   assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ana })).body, { started: true });
 });
 
-test('an unanswered start remains unresolved until its matching run appears', async () => {
+test('an unanswered start looks once and resends the same attempt and dispatch inputs', async () => {
   const attemptId = 'attempt-1';
-  const { db, deps: d, started } = setup({ app: { buildStart: { state: 'pending', at: new Date(NOW), attemptId } } });
+  const started = [];
+  const { db, deps: d } = setup({
+    app: { buildStart: { state: 'pending', at: new Date(NOW), attemptId, testMode: true } },
+    startBuild: async (input) => { started.push(input); return null; },
+  });
   const reconcile = (runs) => reconcileBuildRuns({ ...d, provisionRuns: { async findProvisionRuns(title, since) {
     assert.equal(title, 'Provision a1 [attempt attempt-1]');
     assert.equal(since, new Date(NOW).toISOString());
@@ -203,11 +207,11 @@ test('an unanswered start remains unresolved until its matching run appears', as
   } } });
   assert.deepEqual((await reconcile([])).flagged, []);
   assert.equal(db.read('applications/a1').buildStart.state, 'unresolved');
-  assert.deepEqual((await reconcile([provisionRun(), provisionRun({ id: 124 })])).flagged, []);
   assert.deepEqual((await retryBuild(d, { body: { appId: 'a1' }, user: ops })).body, { started: false, stillBuilding: true });
-  assert.deepEqual(started, []);
-  assert.deepEqual(await reconcile([provisionRun({ status: 'queued', conclusion: null })]), { flagged: [], failed: [] });
-  assert.deepEqual(db.read('applications/a1').buildStart, { state: 'started', at: new Date(NOW), attemptId, runId: '123' });
+  assert.deepEqual(started, [{ orgId: 'o1', appId: 'a1', attemptId, testMode: true }]);
+  assert.deepEqual(await reconcile([provisionRun({ id: 124 }), provisionRun({ status: 'queued', conclusion: null })]), { flagged: [], failed: [] });
+  assert.deepEqual(db.read('applications/a1').buildStart, { state: 'started', at: new Date(NOW), attemptId, runId: '123', testMode: true });
+  assert.equal(started.length, 1);
 });
 
 test('a late GitHub result cannot finish a newer attempt', async () => {
@@ -222,6 +226,20 @@ test('a late GitHub result cannot finish a newer attempt', async () => {
   assert.deepEqual(result, { flagged: [], failed: [] });
   assert.deepEqual(db.read('applications/a1').buildStart, newer);
   assert.deepEqual(db.paths('console_audit/'), []);
+});
+
+test('a failed start saved by the old dispatcher recovers the original attempt', async () => {
+  const at = new Date(NOW);
+  const { db, deps: d } = setup({
+    app: { buildStart: { state: 'failed', attemptId: 'attempt-1', at, needsHelp: true } },
+    startBuild: async ({ attemptId }) => {
+      assert.equal(attemptId, 'attempt-1');
+      return '123';
+    },
+  });
+  const result = await reconcileBuildRuns({ ...d, provisionRuns: { findProvisionRuns: async () => [] } });
+  assert.deepEqual(result, { flagged: [], failed: [] });
+  assert.deepEqual(db.read('applications/a1').buildStart, { state: 'started', at, attemptId: 'attempt-1', runId: '123' });
 });
 
 for (const [name, setting] of [

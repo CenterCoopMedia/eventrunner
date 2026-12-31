@@ -52,7 +52,7 @@ test('an Owner accepts: the answers freeze, the record is written and the build 
   const stored = db.read('applications/a1');
   assert.equal(stored.status, 'approved');
   assert.deepEqual(stored.frozen, validAnswers());
-  assert.deepEqual(stored.buildStart, { state: 'started', at: new Date(NOW), attemptId: result.body.acceptanceId });
+  assert.deepEqual(stored.buildStart, { state: 'started', at: new Date(NOW), attemptId: result.body.acceptanceId, testMode: false });
   assert.deepEqual(stored.submittedAt, new Date(NOW));
   assert.equal(stored.submittedBy, 'ana');
   assert.deepEqual(stored.agreementAcceptance, {
@@ -386,6 +386,18 @@ test('a failed start still accepts: the client is told through the status, not a
   assert.equal(result.body.emailed, false);
   assert.ok(!mailer.sent.some((m) => m.kind === 'status'));
   assert.ok(mailer.sent.some((m) => m.noticeKind === 'build-failed' && m.failedStep === 'dispatch'));
+  assert.ok(!mailer.sent.some((m) => m.noticeKind === 'started'));
+});
+
+test('a lost build reply still sends the owner the agreement confirmation', async () => {
+  const db = ready();
+  const mailer = fakeMailer();
+  const result = await accept(deps(db, { mailer, startBuild: async () => null }));
+  assert.equal(result.body.status, 'approved');
+  assert.equal(result.body.buildStarted, false);
+  assert.equal(result.body.emailed, true);
+  assert.equal(db.read('applications/a1').buildStart.state, 'unresolved');
+  assert.ok(mailer.sent.some((m) => m.kind === 'status' && m.status === 'approved'));
   assert.ok(!mailer.sent.some((m) => m.noticeKind === 'started'));
 });
 

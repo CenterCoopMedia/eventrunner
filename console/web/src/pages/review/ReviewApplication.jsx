@@ -231,7 +231,7 @@ export default function ReviewApplication() {
       {app.buildStart?.state === 'unresolved' ? (
         <aside className="note" role="note">
           <p className="note-title">GitHub has yet to confirm this build</p>
-          <p>The console needs a confirmed result before it can start another build.</p>
+          <p>The console will look for the run. It can resend the same request while GitHub confirms the build.</p>
         </aside>
       ) : null}
       {app.buildStart?.state === 'failed' && data.build?.state !== 'failed' ? (

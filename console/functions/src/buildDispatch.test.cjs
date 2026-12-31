@@ -100,7 +100,7 @@ test('a lost dispatch reply leaves one unresolved attempt', async () => {
   const mailer = fakeMailer();
   const started = await runStartBuild({ db, startBuild, mailer, now: () => NOW, log: quietLog() },
     { orgId: 'o1', appId: 'app_1', attemptId: 'attempt-1' });
-  assert.equal(started, false);
+  assert.equal(started, null);
   assert.deepEqual(db.read('applications/app_1').buildStart, { state: 'unresolved', at: new Date(NOW), attemptId: 'attempt-1' });
   assert.deepEqual(calls.filter((call) => call.url.endsWith('/dispatches')).map((call) => call.body.inputs), [
     { application_id: 'app_1', attempt_id: 'attempt-1' },

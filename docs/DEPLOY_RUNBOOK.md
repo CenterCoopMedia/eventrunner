@@ -396,14 +396,13 @@ intent and log clarity, not as a gate. The same job sets the Storage bucket's CO
 `content` (and, transitively, `build`/`hosting`/`smoke`) on this run. A bootstrap always deploys
 functions, and so does any run for an environment with no complete deploy on record.
 
-**Deploy indexes first.** A Firestore query fails while its index is still building.
-**Deploy Firestore indexes and functions** deploys `firestore:indexes` and waits for Google to
-report every declared index as ready before it deploys functions or lets Hosting start. The job
-skips the index steps when `firestore.indexes.json` matches the deployed commits and every index
-is ready. The wait has no time limit because a large collection takes longer. Its log names the
-indexes still building. If Google reports a failed index build, the run stops before the functions
-and the error names the index. Delete that index in the Firebase console and run **Deploy** again.
-A manual bootstrap run deploys the indexes and skips the wait.
+**Deploy indexes first.** Firestore can report an index ready before it answers queries.
+**Deploy Firestore indexes and functions** writes changed index definitions and verifies that every
+declared index answers a query before it deploys Functions or lets Hosting start. Full deploys
+verify the queries even when the index definitions match the deployed commits. A manual bootstrap
+run deploys the indexes and skips the verification. The log names indexes that are still building.
+If Google reports a failed index build, the job stops and names the index. Delete that index in
+the Firebase console and run **Deploy** again.
 
 The first Functions deploy contains event handlers with retry enabled. Firebase CLI requires an
 explicit acceptance for a new retry policy, even in non-interactive mode. `--force` gives that
@@ -2132,7 +2131,7 @@ To undo the folder role, remove the `roles/firebase.admin` binding for the admin
 
 ### 12.5 Watching a site and stepping in
 
-Nothing needs to be open during a build. Operators get an email when a build fails or goes silent, and the review page at `/review/<application id>` shows every step. These commands cover the rest. `<name>` is the client's Environment, which is also its web-address name.
+Nothing needs to be open during a build. Operators get an email when a build reports a failure or the watcher finds that its run ended before it could report. The review page at `/review/<application id>` shows the build steps. `<name>` is the client's Environment, which is also its web-address name.
 
 | To | Do this |
 |---|---|
@@ -2140,14 +2139,16 @@ Nothing needs to be open during a build. Operators get an email when a build fai
 | See a site's deploys, including after launch | `gh run list --workflow deploy.yml`. Each run is titled `Deploy <name>` and deploys that one site |
 | Follow one run until it ends | `gh run watch <run id>` |
 | Read why a run failed | `gh run view <run id> --log-failed` |
-| Stop a build | `gh run cancel <run id>`. Once the run has signed in to Google Cloud, it records that it stopped and emails like any other failure, so **Retry the build** continues from it. A run cancelled earlier leaves no record, and Retry appears after the one-hour limit for a silent start |
-| Retry a failed build | **Retry the build** on the review page |
+| Stop a build | Select **Stop the build** in Deployments to stop the saved run and its active child deploys. If GitHub stops the run before the workflow writes its result, **Retry the build** appears after the build watch reads the terminal result |
+| Retry a failed build | Select **Retry the build** in Deployments |
 | Redeploy one live site | `gh workflow run deploy.yml --ref main -f client=<name>` |
 | End a built site's Eventbrite connection, when its Owner asks | Eventbrite has no way to end one from our side. Add a new version of `TICKETING_API_TOKEN` holding `disconnected` in the client project's Secret Manager, disable the older versions, then redeploy the site. Say that the client's Eventbrite account may still list the app. Not yet run on a live site |
 | Recover paid sales after a built site's Stripe disconnect | Follow [Stripe disconnect and recovery](#1251-stripe-disconnect-and-recovery) with the Owner's authorization |
 | Check a live site answers | `curl -sI https://<name>.eventrunner.org/` and `curl -sI https://<name>.eventrunner.org/admin` |
 
-Cancel any `Deploy <name>` run that continues after you stop its parent build. Fix the reported problem and select **Retry the build**. A retry can reuse a deployment if its revision and live release still match. If a code fix requires a new deployment after the content step has finished, dispatch **Deploy** on `main` with the client name, `provision: true`, and `provision_run_id` from the parent build. The deployment runs the full page check on the native Hosting address while the certificate is pending. When it finishes, retry the build to check the certificate and the public site. Use the plain redeploy in the table for a live site with a verified public address.
+If GitHub does not return a run ID, the build watch looks for the exact attempt. When the lookup finds no run, it resends the same attempt. Only one workflow run can claim it. When GitHub cannot answer a lookup, the Console keeps the attempt open. The claimed workflow can still report its result.
+
+Fix the reported problem and select **Retry the build**. A retry can reuse a deployment if its revision and live release still match. If a code fix requires a new deployment after the content step has finished, dispatch **Deploy** on `main` with the client name, `provision: true`, and `provision_run_id` from the parent build. The deployment runs the full page check on the native Hosting address while the certificate is pending. When it finishes, retry the build to check the certificate and the public site. Use the plain redeploy in the table for a live site with a verified public address.
 
 ### 12.5.1 Stripe disconnect and recovery
 
