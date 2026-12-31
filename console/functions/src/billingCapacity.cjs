@@ -12,7 +12,9 @@ async function readBillingCapacity({ getAccessToken, fetch }, { billingAccount, 
   for (;;) {
     // End a stalled provider read so the agreement can still proceed (#2920).
     const response = await fetch(url.href, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error(`Cloud Billing project list returned HTTP ${response.status}`);
+    if (!response.ok) {
+      throw Object.assign(new Error(`Cloud Billing project list returned HTTP ${response.status}`), { status: response.status });
+    }
     const { projectBillingInfo = [], nextPageToken } = await response.json();
     if (!Array.isArray(projectBillingInfo) || projectBillingInfo.some((project) => typeof project?.projectId !== 'string' || !project.projectId)) {
       throw new Error('Cloud Billing returned an incomplete project list');

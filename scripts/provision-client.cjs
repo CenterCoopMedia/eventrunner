@@ -854,13 +854,19 @@ async function stepProject(ctx) {
     ).catch(async (error) => {
       if (error.status === 400 && (error.googleStatus === 'FAILED_PRECONDITION' || /precondition check failed/i.test(error.message))) {
         const consoleSettings = await readConsoleSettings(ctx.deps.db).catch(() => ({}));
+        const confirmedLimit = settings.billingAccount === normalizeBilling(consoleSettings.billingAccount) ? consoleSettings.billingProjectLimit : undefined;
         const capacity = await readBillingCapacity(ctx.deps, {
           billingAccount: settings.billingAccount,
-          billingProjectLimit: settings.billingAccount === normalizeBilling(consoleSettings.billingAccount) ? consoleSettings.billingProjectLimit : undefined,
+          billingProjectLimit: confirmedLimit,
           projectId,
-        }).catch(() => null);
+        }).catch((readError) => {
+          const status = readError.status ? ` (HTTP ${readError.status})` : '';
+          ctx.deps.log.warn(`provision-client: could not list billing projects after the refused link${status}`);
+          return null;
+        });
         if (capacity?.needed && capacity.used >= capacity.limit) {
-          throw capacityError(`Cloud Billing refused to link the project. It lists ${capacity.used} linked projects against the configured limit of ${capacity.limit}. Check the account limit or free a project slot, then retry.`);
+          const limit = confirmedLimit ? ` The configured limit is ${confirmedLimit}.` : ' The account limit has not been confirmed in Console settings.';
+          throw capacityError(`Cloud Billing refused to link the project. It lists ${capacity.used} linked projects.${limit} Check the account limit or free a project slot, then retry.`);
         }
       }
       throw error;
@@ -2722,9 +2728,11 @@ async function googleCapacity(ctx, billingProjectLimit) {
     const accountUrl = `${BILLING}/billingAccounts/${settings.billingAccount}`;
     const account = await google(ctx, 'read the billing account', accountUrl, { quiet: true });
     if (account.open === false) return { blocked: 'The selected Cloud Billing account is closed.' };
-    return readBillingCapacity(ctx.deps, {
+    const capacity = await readBillingCapacity(ctx.deps, {
       billingAccount: settings.billingAccount, billingProjectLimit, projectId: settings.projectId,
     });
+    if (billingProjectLimit) return capacity;
+    return { used: capacity.used, needed: capacity.needed, unknown: 'Confirm the Cloud Billing project limit in Console settings.' };
   });
   const hosting = `${HOSTING}/projects/${ctx.projectId}/sites`;
   const apps = `${FIREBASE}/projects/${ctx.projectId}:searchApps`;

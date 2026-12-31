@@ -88,7 +88,7 @@ async function notifyOperators({ db, mailer, log, publicUrl }, {
 }) {
   const org = validOrgId(orgId) ? await db.collection('organizations').doc(orgId).get() : null;
   const organizationName = org?.exists ? org.data().name : '';
-  const billingNotice = kind === 'billing-capacity-full' || kind === 'billing-capacity-low';
+  const billingNotice = kind.startsWith('billing-capacity-');
   const deploymentsNotice = kind.startsWith('build-') || kind === 'site-unavailable';
   const link = billingNotice || deploymentsNotice
     ? (publicUrl ? `${publicUrl}/review/${billingNotice ? 'settings' : 'deployments'}` : '') : reviewLink(publicUrl, appId);

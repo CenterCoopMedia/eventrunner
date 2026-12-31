@@ -141,6 +141,7 @@ async function acceptAgreement(deps, { body, user }) {
   refuseIncomplete(await addMailErrors(checked, first.data.answers, mailProblem));
 
   let capacity;
+  let billingReadFailed = false;
   try {
     capacity = await deps.billingCapacity?.({
       billingAccount: firstTerms.billingAccount,
@@ -148,12 +149,13 @@ async function acceptAgreement(deps, { body, user }) {
       projectId: projectIdFor(first.data.answers.webAddress.name, appId),
     });
   } catch {
+    billingReadFailed = true;
     log.error('Cloud Billing project usage is unavailable. Agreement acceptance can continue.');
   }
 
   const at = new Date(now());
   const recordRef = db.collection(COLLECTION).doc();
-  const { eventName, agreement, billingNotice } = await db.runTransaction(async (tx) => {
+  const { eventName, agreement, billingNotice, billingRefusal } = await db.runTransaction(async (tx) => {
     const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
     refuseStatus(data.status);
     // DNS was asked about the first read, and a teammate can save another address since.
@@ -181,8 +183,13 @@ async function acceptAgreement(deps, { body, user }) {
     const billing = capacity?.needed && terms.billingAccount === firstTerms.billingAccount
       && terms.billingProjectLimit === firstTerms.billingProjectLimit ? capacity : null;
     const remaining = billing ? billing.limit - billing.used : Infinity;
-    const billingNotice = remaining <= 0 ? 'billing-capacity-full' : remaining === 1 ? 'billing-capacity-low' : null;
-    if (remaining <= 0) return { eventName: requestTitle(answers), billingNotice };
+    if (terms.billingProjectLimit && remaining <= 0) {
+      // Repeated submissions can retry the agreement without sending the same alert.
+      const billingRefusal = `${terms.billingAccount}/${billing.limit}`;
+      const alreadyNotified = data.billingCapacityNotice === billingRefusal;
+      if (!alreadyNotified) tx.update(ref, { billingCapacityNotice: billingRefusal });
+      return { eventName: requestTitle(answers), billingRefusal, billingNotice: alreadyNotified ? null : 'billing-capacity-full' };
+    }
     // Last read, first write: every refusal above has charged nothing.
     await takeSubmitSlot(tx, db, user, now);
     const { version, sha256 } = terms.agreement;
@@ -198,16 +205,25 @@ async function acceptAgreement(deps, { body, user }) {
       updatedBy: user.uid,
       history: [...(Array.isArray(data.history) ? data.history : []), historyEntry('approved', at, user.uid)],
     });
+    let billingNotice = null;
+    if (billingReadFailed) billingNotice = 'billing-capacity-unreadable';
+    else if (remaining <= 1) billingNotice = terms.billingProjectLimit ? 'billing-capacity-low' : 'billing-capacity-estimate';
     return { eventName: requestTitle(answers), agreement: terms.agreement, billingNotice };
   });
 
   const after = { ...deps, now, log };
   const sendBillingNotice = () => isolated(log, 'the billing capacity email', () => notifyOperators(after, {
     orgId, appId, eventName, kind: billingNotice,
-    problem: `Cloud Billing lists ${capacity.used} linked projects. The configured limit is ${capacity.limit}.`,
+    problem: capacity ? `Cloud Billing lists ${capacity.used} linked projects.`
+      + (firstTerms.billingProjectLimit ? ` The configured limit is ${capacity.limit}.` : '') : 'The Console could not read the linked project list.',
   }));
-  if (billingNotice === 'billing-capacity-full') {
-    await sendBillingNotice();
+  if (billingRefusal) {
+    if (billingNotice && !await sendBillingNotice()) {
+      await isolated(log, 'the failed billing notice reset', () => db.runTransaction(async (tx) => {
+        const { ref, data } = await readApplication((r) => tx.get(r), db, orgId, appId);
+        if (data.billingCapacityNotice === billingRefusal) tx.update(ref, { billingCapacityNotice: null });
+      }));
+    }
     throw new ConsoleError(409, 'billing-capacity', 'We saved your answers. Site setup is temporarily unavailable. Try again later.');
   }
   const buildStarted = await isolated(log, 'the build start', () => runStartBuild(after, { orgId, appId, eventName, by: user.uid, attemptId: recordRef.id }));

@@ -82,8 +82,8 @@ export const SETTING_FIELDS = Object.freeze({
   },
   billingProjectLimit: {
     label: 'Projects per billing account',
-    hint: 'Use the limit confirmed for this account. Leave blank to use 5.',
-    error: 'Enter a positive whole number or leave the field blank to use 5.',
+    hint: 'Enter the confirmed limit to pause agreements when the account is full. Leaving this blank warns operators at 4 or more linked projects.',
+    error: 'Enter a positive whole number or leave the field blank.',
     valid: (v) => !v.trim() || (/^\d+$/.test(v.trim()) && Number.isSafeInteger(Number(v)) && Number(v) > 0),
   },
   postmarkServerLimit: {

@@ -848,12 +848,14 @@ test('warn about exhausted billing slots before the build and identify a later b
     }
     return fetch(url, init);
   };
+  assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 0);
+  await fake.db.doc('console_config/settings').update({ billingProjectLimit: 5 });
   assert.equal(await checkProvisionCapacity({ appId: 'a1', deps: fake.deps }), 1);
   assert.equal(fake.state.project, null);
   assert.match(fake.db.read('console_builds/a1').error, /Cloud Billing \(5 of 5 in use\)/);
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.ok(fake.mailer.sent.some(({ noticeKind, problem }) => noticeKind === 'build-run-failed'
-    && /lists 5 linked projects against the configured limit of 5/.test(problem)));
+    && /lists 5 linked projects\. The configured limit is 5/.test(problem)));
 });
 
 test('capacity check blocks a full Postmark plan before any provider resource is created', async () => {

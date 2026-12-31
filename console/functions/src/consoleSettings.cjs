@@ -29,7 +29,6 @@ const { ConsoleError } = require('./http.cjs');
 const { toIso } = require('./access.cjs');
 const { isSmallEventsSite } = require('./answers.cjs');
 const { requireOperator } = require('./reviewAccess.cjs');
-const { DEFAULT_BILLING_PROJECT_LIMIT } = require('./billingCapacity.cjs');
 
 const FOLDER_RE = /^(?:folders\/)?(\d{6,20})$/;
 const BILLING_RE = /^(?:billingAccounts\/)?([0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6})$/i;
@@ -221,7 +220,7 @@ async function readSignupTerms(get, db, kind = 'conference') {
     ...CONSOLE_FIELDS.filter((field) => !NORMALIZERS[field](values[field])).map((field) => CONSOLE_FIELD_WORDS[field]),
     ...(agreement ? [] : [AGREEMENT_WORDS[kind]]),
   ];
-  const { billingProjectLimit = DEFAULT_BILLING_PROJECT_LIMIT } = settingsValues(settings);
+  const { billingProjectLimit } = settingsValues(settings);
   return { open: missing.length === 0, agreement, missing, billingAccount: normalizeBilling(values.billingAccount), billingProjectLimit };
 }
 
@@ -254,7 +253,7 @@ async function saveConsoleSettings({ db, now = Date.now }, { body, user }) {
     const value = typeof given === 'number' ? String(given) : text(given);
     if (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0) settings.billingProjectLimit = Number(value);
     else if (given === null || (typeof given === 'string' && value === '')) settings.billingProjectLimit = null;
-    else throw fieldError('billingProjectLimit', 'Enter a positive whole number or leave the field blank to use 5.');
+    else throw fieldError('billingProjectLimit', 'Enter a positive whole number or leave the field blank.');
   }
   if (Object.hasOwn(input, 'postmarkServerLimit')) {
     const given = input.postmarkServerLimit;
