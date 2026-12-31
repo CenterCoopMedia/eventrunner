@@ -24,6 +24,8 @@ const { ADDRESS_LOG_RULE, COMPUTE_ROLES, PUBLISHER_ROLES, SERVICES, STEPS, addre
 const { PUBLISHER_POLICIES } = require('./lib/release-retention.cjs');
 const { STEPS: DECOMMISSION_STEPS } = require('./decommission-client.cjs');
 const { buildPlan, resolvePublisherEnv } = require('./publish-site.cjs');
+const { indexName } = require('./firestore-indexes.cjs');
+const { indexes: INDEX_SPECS } = require('../firestore.indexes.json');
 
 const { privateKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -77,6 +79,7 @@ function fakeCloud(options = {}) {
     batches: [],
     firebase: false,
     firestore: null,
+    indexes: new Map(),
     bucket: null,
     hostingChannel: { retainedReleaseCount: 10, labels: { test: 'unchanged' } },
     webApp: null,
@@ -254,6 +257,17 @@ function fakeCloud(options = {}) {
       return state.firebase ? answer({ projectId: PROJECT }) : answer({}, 404);
     }
     if (url.host === 'firestore.googleapis.com') {
+      if (p.endsWith('/indexes')) {
+        if (!state.firestore) return answer({}, 404);
+        if (method === 'GET') return answer({ indexes: [...state.indexes.values()] });
+        const collectionGroup = decodeURIComponent(p.split('/').at(-2));
+        const key = indexName({ ...body, collectionGroup });
+        if (state.indexes.has(key)) return answer({}, 409);
+        state.indexes.set(key, {
+          ...body, name: `${p}/index-${state.indexes.size}`, state: options.indexState || 'READY',
+        });
+        return done();
+      }
       if (method === 'POST') {
         state.firestore = body;
         return done();
@@ -920,7 +934,7 @@ test('existing Firestore databases gain delete protection without changing other
     fake.state.firestore = original;
     assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
     assert.deepEqual(fake.state.firestore, { ...original, deleteProtectionState: 'DELETE_PROTECTION_ENABLED' });
-    const writes = fake.calls.filter((call) => new URL(call.url).host === 'firestore.googleapis.com' && call.method !== 'GET');
+    const writes = fake.calls.filter((call) => new URL(call.url).pathname.endsWith('/databases/(default)') && call.method !== 'GET');
     assert.equal(writes.length, 1);
     assert.equal(writes[0].method, 'PATCH');
     assert.equal(writes[0].body.etag, original.etag);
@@ -933,7 +947,45 @@ test('a protected Firestore database needs no write', async () => {
   fake.state.firestore = original;
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   assert.deepEqual(fake.state.firestore, original);
-  assert.equal(fake.calls.filter((call) => new URL(call.url).host === 'firestore.googleapis.com' && call.method !== 'GET').length, 0);
+  assert.equal(fake.calls.filter((call) => new URL(call.url).pathname.endsWith('/databases/(default)') && call.method !== 'GET').length, 0);
+});
+
+test('start every index after Firestore creation and wait for readiness before seeding', async () => {
+  const fake = setup({ cloud: { indexState: 'CREATING' } });
+  const sleep = fake.deps.sleep;
+  let waited = false;
+  fake.deps.sleep = async (ms) => {
+    if (new URL(fake.calls.at(-1).url).pathname.endsWith('/collectionGroups/-/indexes')) {
+      assert.ok(!fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
+      assert.equal(fake.state.indexes.size, INDEX_SPECS.length);
+      for (const index of fake.state.indexes.values()) index.state = 'READY';
+      waited = true;
+    }
+    await sleep(ms);
+  };
+  const runCommand = fake.deps.runCommand;
+  fake.deps.runCommand = (...args) => {
+    if (args[1][0] === 'scripts/init-event.cjs') assert.equal(waited, true);
+    return runCommand(...args);
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const posted = (call) => call.method === 'POST' && new URL(call.url).pathname.endsWith('/indexes');
+  assert.deepEqual([...fake.state.indexes.keys()].sort(), INDEX_SPECS.map(indexName).sort());
+  assert.equal(fake.calls.filter(posted).length, INDEX_SPECS.length);
+  const databaseCreated = fake.calls.findIndex(({ method, url }) => method === 'POST' && new URL(url).pathname.endsWith('/databases'));
+  const bucketEntered = fake.calls.findIndex(({ url }) => new URL(url).pathname.endsWith('/defaultBucket'));
+  assert.ok(databaseCreated >= 0 && databaseCreated < fake.calls.findIndex(posted));
+  assert.ok(fake.calls.findLastIndex(posted) < bucketEntered);
+});
+
+test('a failed index stops seeding and a retry reuses existing indexes', async () => {
+  const fake = setup({ cloud: { indexState: 'NEEDS_REPAIR' } });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
+  assert.equal(fake.db.read('console_builds/a1').failedStep, 'seed');
+  assert.ok(!fake.commands.some(({ args }) => args[0] === 'scripts/init-event.cjs'));
+  for (const index of fake.state.indexes.values()) index.state = 'READY';
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.equal(fake.calls.filter(({ method, url }) => method === 'POST' && new URL(url).pathname.endsWith('/indexes')).length, INDEX_SPECS.length);
 });
 
 test('a rejected Firestore protection update stops the build and remains retryable', async () => {

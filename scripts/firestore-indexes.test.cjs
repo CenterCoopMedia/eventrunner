@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { changed, wait, indexName, declaredIndexes } = require('./firestore-indexes.cjs');
+const { changed, start, wait, indexName, declaredIndexes } = require('./firestore-indexes.cjs');
 
 const RUN = 'a'.repeat(40);
 const LIVE = 'b'.repeat(40);
@@ -59,6 +59,25 @@ async function runCommand(command, lists, { files = '', shas = LIVE, gcloud = 0 
 }
 
 const READY = [live(ONE, 'READY'), live(TWO, 'READY')];
+
+test('start requests only missing indexes and accepts an index created after the list read', async () => {
+  const calls = [];
+  const started = await start({
+    projectId: 'client-prod',
+    specs: [ONE, TWO],
+    request: async (url, options) => {
+      calls.push({ url, options });
+      return options ? null : { indexes: [live(ONE, 'CREATING')] };
+    },
+  });
+  assert.equal(started, 0);
+  assert.deepEqual(calls.map(({ url }) => new URL(url).pathname.split('/').slice(-2)), [['-', 'indexes'], ['mail', 'indexes']]);
+  assert.deepEqual(calls[1].options, {
+    method: 'POST',
+    allow: [409],
+    json: { queryScope: TWO.queryScope, fields: TWO.fields },
+  });
+});
 
 test('an unchanged file with every index ready skips the job; anything else runs it', async () => {
   assert.deepEqual((await runCommand(changed, [READY])).outputs, ['indexes=false\n']);

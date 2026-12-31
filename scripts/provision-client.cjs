@@ -64,6 +64,7 @@ const { siteAddress } = require('../console/functions/src/siteNames.cjs');
 const { internals: { WEBHOOK_EVENTS } } = require('../functions/src/ticketing/providers/stripe.cjs');
 const { internals: { stampVerification } } = require('./verify-sender-domain.cjs');
 const { internals: { stampWebhookRegistration } } = require('./register-ticketing-webhook.cjs');
+const { start: startIndexes, wait: waitForIndexes } = require('./firestore-indexes.cjs');
 const { EMAIL_ADDRESS_RE } = require('shared/email');
 const { readLiveSiteSHA, readLiveState, siteHasSHA, sourceSHA } = require('./guard-deploy.cjs');
 const { checkLivePages } = require('./lib/live-pages.cjs');
@@ -362,6 +363,10 @@ async function google(ctx, label, url, { clientQuota = NEEDS_USER_PROJECT.test(u
       ...(clientQuota ? { 'x-goog-user-project': ctx.projectId } : {}),
     },
   });
+}
+
+function firestoreIndexRequest(ctx) {
+  return (url, options) => google(ctx, options?.method === 'POST' ? 'start a Firestore index' : 'read Firestore indexes', url, options);
 }
 
 /** An unknown create result can be settled by the next read of that resource. */
@@ -884,6 +889,9 @@ async function stepFirebase(ctx) {
     await finish(ctx, 'enable Firestore delete protection', FIRESTORE, op);
     notes.push('enabled Firestore delete protection');
   }
+
+  const started = await startIndexes({ projectId, request: firestoreIndexRequest(ctx) });
+  if (started) notes.push(`started ${started} Firestore index builds`);
 
   const bucketUrl = `${FIREBASE_STORAGE}/projects/${projectId}/defaultBucket`;
   let bucket = await google(ctx, 'read the bucket', bucketUrl, { allow: [404] });
@@ -2279,6 +2287,10 @@ async function stepSeed(ctx) {
   const team = await consoleTeam(ctx.deps.db, ctx.app.orgId, ctx.deps.now);
   const event = await db.collection('config').doc('event').get();
   if (event.data()?.sender?.domainVerified !== true) {
+    const indexes = await waitForIndexes({
+      projectId: ctx.projectId, request: firestoreIndexRequest(ctx), sleep: ctx.deps.sleep, log: ctx.deps.log,
+    });
+    if (indexes !== 0) throw new Error('the Firestore indexes needed for site content are not ready');
     await noteDeployInputChange(ctx);
     const answers = toInitAnswers(frozen);
     if (answers.event.sender.email !== senderAddress(name)) throw new Error('the sender address does not match the web address');

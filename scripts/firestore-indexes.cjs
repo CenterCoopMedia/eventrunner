@@ -37,20 +37,17 @@ function indexName({ collectionGroup, queryScope = 'COLLECTION', fields }) {
   return `${collectionGroup} (${names.join(', ')})${queryScope === 'COLLECTION' ? '' : ` ${queryScope}`}`;
 }
 
-const declaredIndexes = (root = path.join(__dirname, '..')) => (
-  JSON.parse(readFileSync(path.join(root, FILE), 'utf8')).indexes.map(indexName));
+const indexSpecs = (root = path.join(__dirname, '..')) => (
+  JSON.parse(readFileSync(path.join(root, FILE), 'utf8')).indexes);
+const declaredIndexes = (root) => indexSpecs(root).map(indexName);
+const indexUrl = (projectId, group) => (
+  `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/collectionGroups/${group}/indexes`);
 
-/** @returns {Promise<Map<string, string>>} the state of each index in the project, by name */
-async function readStates({ projectId, run, fetch, sleep }) {
-  if (!/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(projectId || '')) throw new Error('a valid project id is missing');
+function indexReader({ run, fetch, sleep }) {
   // Read again for each list: a long build outlives one token.
   const token = run('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' });
   if (token.error || token.status !== 0 || !token.stdout.trim()) throw new Error('cannot get a Google access token');
-  const states = new Map();
-  let pageToken = '';
-  do {
-    // No pageSize: Google answers 400 to any page size on this list.
-    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/collectionGroups/-/indexes${pageToken ? `?pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+  return async (url) => {
     const response = await retryHttp(() => fetch(url, {
       headers: { Authorization: `Bearer ${token.stdout.trim()}` }, signal: AbortSignal.timeout(30_000),
     }), { attempts: 5, sleep });
@@ -59,13 +56,41 @@ async function readStates({ projectId, run, fetch, sleep }) {
       const reason = typeof said === 'string' ? `: ${said.replace(/\s+/g, ' ').slice(0, 300)}` : '';
       throw new Error(`HTTP ${response.status} from the Firestore index list${reason}`);
     }
-    const page = await response.json();
+    return response.json();
+  };
+}
+
+/** @returns {Promise<Map<string, string>>} the state of each index in the project, by name */
+async function readStates({ projectId, run, fetch, sleep, request }) {
+  if (!/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(projectId || '')) throw new Error('a valid project id is missing');
+  const read = request || indexReader({ run, fetch, sleep });
+  const states = new Map();
+  let pageToken = '';
+  do {
+    // No pageSize: Google answers 400 to any page size on this list.
+    const url = indexUrl(projectId, '-') + (pageToken ? `?pageToken=${encodeURIComponent(pageToken)}` : '');
+    const page = await read(url);
     for (const index of page.indexes || []) {
       states.set(indexName({ ...index, collectionGroup: index.name.split('/').at(-3) }), index.state);
     }
     pageToken = page.nextPageToken || '';
   } while (pageToken);
   return states;
+}
+
+/** Start missing index builds and leave their operations running on Google. */
+async function start({ projectId, request, specs = indexSpecs() }) {
+  const existing = await readStates({ projectId, request });
+  let started = 0;
+  for (const spec of specs) {
+    if (existing.has(indexName(spec))) continue;
+    const { collectionGroup, ...index } = spec;
+    const result = await request(indexUrl(projectId, encodeURIComponent(collectionGroup)), {
+      method: 'POST', json: index, allow: [409],
+    });
+    if (result) started += 1;
+  }
+  return started;
 }
 
 async function changed({ env = process.env, run = spawnSync, fetch = globalThis.fetch, sleep = delay, writeOutput = appendFileSync, log = console, declared = declaredIndexes() } = {}) {
@@ -86,12 +111,15 @@ async function changed({ env = process.env, run = spawnSync, fetch = globalThis.
   return 0;
 }
 
-async function wait({ env = process.env, run = spawnSync, fetch = globalThis.fetch, sleep = delay, log = console, declared = declaredIndexes() } = {}) {
+async function wait({
+  env = process.env, projectId = env.EVENT_FIREBASE_PROJECT_ID, run = spawnSync, fetch = globalThis.fetch,
+  sleep = delay, log = console, declared = declaredIndexes(), request,
+} = {}) {
   let told = '';
   for (let missingReads = 0; ;) {
     let states;
     try {
-      states = await readStates({ projectId: env.EVENT_FIREBASE_PROJECT_ID, run, fetch, sleep });
+      states = await readStates({ projectId, run, fetch, sleep, request });
     } catch (error) {
       log.error(`::error::The functions were not deployed: the state of the indexes cannot be read (${error.message}).`);
       return 1;
@@ -131,4 +159,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { changed, wait, indexName, declaredIndexes };
+module.exports = { changed, start, wait, indexName, declaredIndexes };
