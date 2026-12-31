@@ -25,18 +25,16 @@ const SEVERITY_RANK = { info: 0, low: 1, moderate: 2, high: 3, critical: 4 };
 // its own -- functions/ deploys from its own lockfile, independent of the
 // root install, so a finding that only exists there must not slip past.
 function auditTargets(repoRoot = REPO_ROOT) {
-  const targets = ['.'];
-  if (fs.existsSync(path.join(repoRoot, 'functions', 'package-lock.json'))) {
-    targets.push('functions');
-  }
-  return targets;
+  return ['.', ...['functions', 'console/functions'].filter((dir) => fs.existsSync(path.join(repoRoot, dir, 'package-lock.json')))];
 }
 
 function runAudit(target, repoRoot = REPO_ROOT, execFile = execFileSync) {
   const cwd = path.join(repoRoot, target);
   let stdout;
   try {
-    stdout = execFile('npm', ['audit', '--omit=dev', '--json'], {
+    // In a workspace directory npm audits the root lock unless workspaces are off.
+    const ownLock = target === '.' ? [] : ['--workspaces=false'];
+    stdout = execFile('npm', ['audit', '--omit=dev', '--json', ...ownLock], {
       cwd,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
@@ -198,10 +196,12 @@ if (require.main === module) {
 }
 
 module.exports = {
+  auditTargets,
   checkAuditPolicy,
   collectAdvisoryUrls,
   evaluateReport,
   isExcepted,
   loadExceptions,
   main,
+  runAudit,
 };
