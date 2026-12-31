@@ -557,8 +557,9 @@ async function grantProjectOwners(ctx) {
 async function rememberResources(ctx, patch) {
   if (Object.entries(patch).every(([name, value]) => isDeepStrictEqual(ctx.resources[name], value))) return;
   requireProvisionWork(ctx);
-  ctx.resources = { ...ctx.resources, ...patch };
-  await ctx.recordRef.update({ resources: ctx.resources });
+  const resources = { ...ctx.resources, ...patch };
+  await ctx.recordRef.update({ resources });
+  ctx.resources = resources;
 }
 
 // A successful deployment from before a runtime or snapshot input changed cannot finish this build.
@@ -593,8 +594,13 @@ async function dnsRecord(ctx, { type, name, content, priority }) {
   const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ZONE_ID: zone } = ctx.deps.env;
   const headers = { Authorization: `Bearer ${token}` };
   const base = `${CLOUDFLARE}/zones/${zone}/dns_records`;
-  const query = new URLSearchParams({ type, name: host, per_page: '100' });
-  const read = () => call(ctx, `dns: read ${type} ${host}`, `${base}?${query}`, { headers });
+  const acme = type === 'TXT' && host === acmeChallengeName(ctx);
+  const query = new URLSearchParams({ ...(!acme && { type }), name: host, per_page: '100' });
+  const read = async () => {
+    const result = await call(ctx, `dns: read ${type} ${host}`, `${base}?${query}`, { headers });
+    if (result.success === false) throw new Error(`dns: could not read ${type} ${host}`);
+    return result;
+  };
   const records = (await read()).result || [];
   const owned = ctx.resources?.dnsRecords || [];
   const matches = (record) => record.type === type && record.name === host && record.content === value;
@@ -607,38 +613,52 @@ async function dnsRecord(ctx, { type, name, content, priority }) {
     if (policies.length === 1 && !existing) return false;
   }
   if (existing) {
-    // An existing value is ours only if a previous call saved its intent.
-    if (existing.id && owned.some((record) => matches(record) && !record.id)) {
-      await rememberResources(ctx, { dnsRecords: owned.map((record) => matches(record) && !record.id ? { ...record, id: existing.id } : record) });
+    // Preserve ownership proof if the preceding write lost its response.
+    if (existing.id && owned.some((record) => matches(record) && (!record.id || record.id === existing.id))) {
+      const dnsRecords = owned.filter((record) => !(acme && record.id === existing.id && !matches(record)))
+        .map((record) => matches(record) && !record.id ? { ...record, id: existing.id } : record);
+      await rememberResources(ctx, { dnsRecords });
     }
     return false;
   }
-  const json = { type, name: host, content: value, ttl: 300, proxied: false, ...(priority === undefined ? {} : { priority }) };
-  if (!owned.some(matches)) {
-    // Save the intent before the call: a lost response must remain removable.
-    await rememberResources(ctx, { dnsRecords: [...owned, { type, name: host, content: value }] });
+  const challenge = acme && records.length === 1 && records[0];
+  const prepared = challenge && challenge.type === 'TXT' && challenge.name === host && owned.some((record) => challenge.id && record.id === challenge.id
+    && record.type === 'TXT' && record.name === host && record.content === plainContent(challenge)
+    && (record.content === acmePlaceholder(ctx) || ctx.resources.pendingHostingDns?.ids.includes(challenge.id)));
+  // An operator's record may serve a different certificate. Keep it intact.
+  if (acme && records.length && !prepared) return false;
+  const json = { type, name: host, content: value, ttl: prepared ? 60 : 300, proxied: false, ...(priority === undefined ? {} : { priority }) };
+  if (!owned.some((record) => matches(record) && (!prepared || record.id === challenge.id))) {
+    // Keep both values until a read confirms the edit, so a purge can still find the same record.
+    await rememberResources(ctx, { dnsRecords: [...owned, { type, name: host, content: value, ...(prepared && { id: challenge.id }) }] });
   }
   // A name holds one CNAME, and other types can hold several values.
-  const replace = type === 'CNAME' && records[0];
+  const replace = prepared ? challenge : type === 'CNAME' && records[0];
+  const method = prepared ? 'PATCH' : replace ? 'PUT' : 'POST';
   const result = await createAndRead(
-    () => call(ctx, `dns: ${replace ? 'replace' : 'add'} ${type} ${host}`, replace ? `${base}/${replace.id}` : base, { method: replace ? 'PUT' : 'POST', headers, json }),
+    () => call(ctx, `dns: ${replace ? 'replace' : 'add'} ${type} ${host}`, replace ? `${base}/${encodeURIComponent(replace.id)}` : base, { method, headers, json }),
     read,
   );
-  const id = (result.result || []).find(holdsValue)?.id;
+  const id = (result.result || []).find((record) => holdsValue(record) && (!prepared || record.id === challenge.id))?.id;
   if (!id) throw new Error(`dns: could not confirm ${type} ${host}`);
-  await rememberResources(ctx, { dnsRecords: ctx.resources.dnsRecords.map((record) => matches(record) ? { ...record, id } : record) });
+  const dnsRecords = ctx.resources.dnsRecords.filter((record) => !(prepared && record.id === id && !matches(record)))
+    .map((record) => matches(record) ? { ...record, id } : record);
+  await rememberResources(ctx, { dnsRecords });
   return true;
 }
 
 const zoneRecords = (ctx) => `${CLOUDFLARE}/zones/${ctx.deps.env.CLOUDFLARE_ZONE_ID}/dns_records`;
 const zoneHeaders = (ctx) => ({ Authorization: `Bearer ${ctx.deps.env.CLOUDFLARE_API_TOKEN}` });
 const plainContent = (record) => record.content.replace(/\.$/, '').replaceAll('"', '');
+const acmeChallengeName = (ctx) => `_acme-challenge.${ctx.domain}`;
+const acmePlaceholder = (ctx) => `eventrunner-dns-ready=${createHash('sha256').update(ctx.appId).digest('hex').slice(0, 24)}`;
 
-/** Every record at the site's own name. */
-async function hostRecords(ctx) {
-  const query = new URLSearchParams({ name: ctx.domain, per_page: '100' });
-  const { result = [] } = await call(ctx, `dns: read ${ctx.domain}`, `${zoneRecords(ctx)}?${query}`, { headers: zoneHeaders(ctx) });
-  return result.filter((record) => record.name === ctx.domain);
+/** Every record at the site's address or its certificate verification name. */
+async function hostRecords(ctx, name = ctx.domain) {
+  const query = new URLSearchParams({ name, per_page: '100' });
+  const { result = [], success } = await call(ctx, `dns: read ${name}`, `${zoneRecords(ctx)}?${query}`, { headers: zoneHeaders(ctx) });
+  if (success === false) throw new Error(`dns: could not read ${name}`);
+  return result.filter((record) => record.name === name);
 }
 
 /**
@@ -647,7 +667,8 @@ async function hostRecords(ctx) {
  * and the removed ones leave the inventory only after it.
  */
 async function swapRecords(ctx, remove, add, { beforeHostingRequest = false } = {}) {
-  const wanted = add.map(({ type, content }) => ({ type, name: ctx.domain, content }));
+  const posts = add.map(({ type, name = ctx.domain, content, ttl = 300 }) => ({ type, name, content, ttl, proxied: false }));
+  const wanted = posts.map(({ type, name, content }) => ({ type, name, content }));
   const same = (a, b) => a.type === b.type && a.name === b.name && plainContent(a) === plainContent(b);
   const owned = ctx.resources.dnsRecords || [];
   await rememberResources(ctx, { dnsRecords: [...owned, ...wanted.filter((record) => !owned.some((other) => same(other, record)))] });
@@ -655,10 +676,10 @@ async function swapRecords(ctx, remove, add, { beforeHostingRequest = false } = 
   const records = await createAndRead(async () => {
     const { result } = await call(ctx, `dns: replace the records of ${ctx.domain}`, `${zoneRecords(ctx)}/batch`, {
       method: 'POST', headers: zoneHeaders(ctx),
-      json: { deletes: remove.map(({ id }) => ({ id })), posts: wanted.map((record) => ({ ...record, ttl: 300, proxied: false })) },
+      json: { deletes: remove.map(({ id }) => ({ id })), posts },
     });
     posted = result?.posts;
-  }, () => hostRecords(ctx));
+  }, async () => (await Promise.all([...new Set(wanted.map(({ name }) => name))].map((name) => hostRecords(ctx, name)))).flat());
   if (remove.some(({ id }) => records.some((record) => record.id === id))
     || !wanted.every((record) => records.some((other) => same(other, record)))) {
     throw new Error(`dns: could not confirm the new records of ${ctx.domain}`);
@@ -670,8 +691,10 @@ async function swapRecords(ctx, remove, add, { beforeHostingRequest = false } = 
       const match = confirmed.find((other) => same(other, record));
       return match ? { ...record, id: match.id } : record;
     });
-  // A matching record after a lost response cannot prove that this batch created it.
-  const createdIds = confirmed.filter(({ id }) => posted?.some((record) => record.id === id)).map(({ id }) => id);
+  // A lost response cannot establish ownership of an ordinary address record.
+  // The challenge placeholder is specific to this build and had no prior record.
+  const createdIds = confirmed.filter((record) => posted?.some(({ id }) => id === record.id)
+    || (record.name === acmeChallengeName(ctx) && plainContent(record) === acmePlaceholder(ctx))).map(({ id }) => id);
   await rememberResources(ctx, {
     dnsRecords,
     ...(beforeHostingRequest && createdIds.length > 0 && { pendingHostingDns: { ids: createdIds } }),
@@ -1187,8 +1210,10 @@ async function writeVerificationRecords(ctx, custom, notes = []) {
 async function undoPendingHostingDns(ctx) {
   const { ids } = ctx.resources.pendingHostingDns;
   const owned = ctx.resources.dnsRecords.filter(({ id }) => ids.includes(id));
-  for (const record of await hostRecords(ctx)) {
-    if (!owned.some(({ id, type, content }) => id === record.id && type === record.type && plainContent(record) === content)) continue;
+  const names = [ctx.domain, acmeChallengeName(ctx)].filter((name) => owned.some((record) => record.name === name));
+  const live = (await Promise.all(names.map((name) => hostRecords(ctx, name)))).flat();
+  for (const record of live) {
+    if (!owned.some(({ id, type, name, content }) => id === record.id && name === record.name && type === record.type && plainContent(record) === content)) continue;
     const result = await call(ctx, `dns: remove unclaimed ${record.type} record`, `${zoneRecords(ctx)}/${encodeURIComponent(record.id)}`, {
       method: 'DELETE', headers: zoneHeaders(ctx), allow: [404],
     });
@@ -1240,8 +1265,15 @@ async function stepWebAddress(ctx) {
   const unusedName = (await hostRecords(ctx)).length === 0;
   if (unusedName) {
     // A resolver can cache a missing name before Hosting sees the new records.
-    const records = await swapRecords(ctx, [], hostingRecords(ctx), { beforeHostingRequest: true });
-    for (const record of records) logHosting(ctx, `wrote ${record.type} address record before requesting the domain`);
+    const challenge = acmeChallengeName(ctx);
+    const records = hostingRecords(ctx);
+    if (!(await hostRecords(ctx, challenge)).length) {
+      records.push({ type: 'TXT', name: challenge, content: acmePlaceholder(ctx), ttl: 60 });
+    }
+    const written = await swapRecords(ctx, [], records, { beforeHostingRequest: true });
+    for (const record of written) {
+      logHosting(ctx, record.name === challenge ? 'wrote certificate TXT placeholder before requesting the domain' : `wrote ${record.type} address record before requesting the domain`);
+    }
     notes.push('pointed the web address at Hosting');
   }
   let custom = await readWebAddress(ctx);

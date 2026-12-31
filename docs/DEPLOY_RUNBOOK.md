@@ -1817,7 +1817,7 @@ Each step reads the current state and does nothing when it is already right, so 
 |---|---|
 | `project` | Project `er-<name prefix>-<application digest>` in the client folder, billing, APIs |
 | `firebase` | Firebase, Firestore, the default bucket, the Hosting site, the web app, sign-in |
-| `web-address` | For a name with no records, write the A and ownership TXT records before asking Hosting to attach the name. If Hosting refuses the request, remove only the address records this build created. For a name that already has records, get Hosting's response before changing them |
+| `web-address` | For a name with no records, write the A and ownership TXT records before asking Hosting to attach it. Include a 60-second TXT placeholder if the certificate challenge name is also empty. Replace the placeholder with Firebase's value when available. If Hosting refuses the request, remove only the records this build created. For an existing address, get Hosting's response before changing its records |
 | `deploy-identity` | Deploy account, roles, its own identity pool, the agent grants, the image cleanup policy |
 | `sign-in` | Authorized domains |
 | `email` | Postmark server, streams, sender domain, its DNS records, the wait for verification (up to 30 minutes) |
@@ -1832,6 +1832,8 @@ Each step reads the current state and does nothing when it is already right, so 
 | `ready` | Emails the Owners their admin panel link, sets `ready` |
 
 Hosting can prepare the certificate while the builder installs the site. The seed writes `config/event` for the deploy's content snapshot. The deploy provides the function endpoints for the mail and ticket webhooks. A certificate retry can reuse the verified deploy and finish the public site check before the ready email.
+
+The placeholder gives DNS resolvers an answer at `_acme-challenge.<name>` before Firebase checks that name. The short TTL lets a resolver refresh it soon after the builder updates it. The builder keeps an existing challenge record and records the identity of the TXT it creates for later removal.
 
 Read the `provision-client: Hosting` log lines to time a new address. They record the address and verification writes, the request to Hosting, changes in the provider's DNS check times and certificate state, and the first successful HTTPS probe. Compare the record writes with the provider's first new check time to see how long DNS discovery took.
 

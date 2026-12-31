@@ -36,6 +36,7 @@ const { privateKey } = generateKeyPairSync('rsa', {
 const PROJECT = 'er-nclocal-f55ff16f66f43360';
 const NUMBER = '555000111';
 const DOMAIN = 'nclocal.eventrunner.org';
+const ACME_CHALLENGE = `_acme-challenge.${DOMAIN}`;
 const COMPUTE = `${NUMBER}-compute@developer.gserviceaccount.com`;
 const DEPLOY = `eventrunner-deploy@${PROJECT}.iam.gserviceaccount.com`;
 const STRIPE_TOKEN = 'rk_live_fixture';
@@ -140,9 +141,10 @@ function fakeCloud(options = {}) {
   function domainView() {
     const need = [
       { type: 'CNAME', domainName: `${DOMAIN}.`, rdata: `${PROJECT}.web.app.`, requiredAction: 'ADD' },
-      { type: 'TXT', domainName: `_acme-challenge.${DOMAIN}.`, rdata: '"cert-proof"', requiredAction: 'ADD' },
+      { type: 'TXT', domainName: `${ACME_CHALLENGE}.`, rdata: '"cert-proof"', requiredAction: 'ADD' },
     ];
-    const live = !state.certNever && (hasDns('A', DOMAIN) || hasDns('CNAME', DOMAIN)) && hasDns('TXT', `_acme-challenge.${DOMAIN}`);
+    const hasProof = state.dns.some(({ type, name, content }) => type === 'TXT' && name === ACME_CHALLENGE && content === 'cert-proof');
+    const live = !state.certNever && (hasDns('A', DOMAIN) || hasDns('CNAME', DOMAIN)) && hasProof;
     return {
       hostState: state.hostState || (live ? 'HOST_ACTIVE' : 'HOST_UNHOSTED'),
       ownershipState: state.ownershipState || 'OWNERSHIP_ACTIVE',
@@ -1149,12 +1151,24 @@ test('the image cleanup policy is set up front, on a new repository or on an exi
 
 test('the web address goes through v1beta1 and the zone, and sign-in allows it', async () => {
   const fake = setup();
-  await provision({ appId: 'a1', deps: fake.deps });
+  const fetch = fake.deps.fetch;
+  let challengeId;
+  fake.deps.fetch = (url, init) => {
+    if (url.includes('/customDomains?') && init.method === 'POST') {
+      const [placeholder] = fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE);
+      assert.match(placeholder.content, /^eventrunner-dns-ready=[a-f0-9]+$/);
+      challengeId = placeholder.id;
+    }
+    return fetch(url, init);
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
   const hosting = fake.calls.filter((c) => c.url.includes('/customDomains'));
   assert.ok(hosting.length > 0 && hosting.every((c) => c.url.includes('/v1beta1/projects/') && c.headers['x-goog-user-project'] === PROJECT));
   const beforeRequest = fake.calls.slice(0, fake.calls.indexOf(hosting[0]));
   const earlyRecords = beforeRequest.find((call) => call.url.endsWith('/dns_records/batch')).body.posts;
-  assert.deepEqual(earlyRecords.map(({ type, name }) => [type, name]), [['A', DOMAIN], ['TXT', DOMAIN]]);
+  assert.deepEqual(earlyRecords.map(({ type, name, ttl }) => [type, name, ttl]), [
+    ['A', DOMAIN, 300], ['TXT', DOMAIN, 300], ['TXT', ACME_CHALLENGE, 60],
+  ]);
   assert.deepEqual(
     fake.state.dns.map((r) => [r.type, r.name, r.content]).sort(),
     [
@@ -1168,9 +1182,12 @@ test('the web address goes through v1beta1 and the zone, and sign-in allows it',
     ].sort(),
   );
   assert.ok(fake.state.dns.every((r) => r.proxied === false));
-  const verification = fake.calls.findIndex((c) => c.method === 'POST' && c.body?.name === `_acme-challenge.${DOMAIN}`);
+  const verification = fake.calls.findIndex((c) => c.method === 'PATCH' && c.url.endsWith(`/dns_records/${challengeId}`));
   const deploy = fake.calls.findIndex((c) => c.url.endsWith('/dispatches') && c.body?.inputs.provision === 'true');
   assert.ok(verification >= 0 && verification < deploy, 'the certificate can progress during the deploy');
+  assert.deepEqual(fake.db.read('console_builds/a1').resources.dnsRecords.filter(({ name }) => name === ACME_CHALLENGE), [
+    { id: challengeId, type: 'TXT', name: ACME_CHALLENGE, content: 'cert-proof' },
+  ]);
   assert.deepEqual(fake.state.auth.authorizedDomains, ['localhost', DOMAIN, `${PROJECT}.web.app`, `${PROJECT}.firebaseapp.com`]);
 });
 
@@ -1180,7 +1197,7 @@ test('a refused domain request takes back only the records created for it', asyn
   const existing = { id: 'operator-record', type: 'TXT', name: DOMAIN, content: 'operator record' };
   fake.deps.fetch = async (url, init) => {
     if (url.includes('/customDomains?') && init.method === 'POST') {
-      assert.deepEqual(fake.state.dns.map(({ type }) => type), ['A', 'TXT']);
+      assert.deepEqual(fake.state.dns.map(({ type, name }) => [type, name]), [['A', DOMAIN], ['TXT', DOMAIN], ['TXT', ACME_CHALLENGE]]);
       fake.state.dns.push(existing);
       return answer({ error: { message: 'domain already attached' } }, 409);
     }
@@ -1204,6 +1221,38 @@ test('an existing DNS record prevents writes before Firebase accepts the address
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.deepEqual(fake.state.dns, [existing]);
   assert.equal(fake.calls.some((call) => call.url.includes('/dns_records') && call.method !== 'GET'), false);
+});
+
+test('an existing challenge record keeps its value and never acquires a placeholder or second TXT', async () => {
+  const fake = setup();
+  const operator = { id: 'operator-challenge', type: 'TXT', name: ACME_CHALLENGE, content: 'operator-record', ttl: 300 };
+  fake.state.dns.push({ ...operator });
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  const build = fake.db.read('console_builds/a1');
+  assert.equal(build.state, 'waiting');
+  assert.deepEqual(fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE), [operator]);
+  assert.ok(!build.resources.dnsRecords.some(({ name }) => name === ACME_CHALLENGE));
+});
+
+test('a lost challenge edit response keeps the same DNS record and its deletion proof', async () => {
+  const fake = setup();
+  const fetch = fake.deps.fetch;
+  let lostId;
+  fake.deps.fetch = async (url, init) => {
+    const result = await fetch(url, init);
+    if (init.method === 'PATCH' && url.includes('/dns_records/') && init.body.includes(ACME_CHALLENGE)) {
+      lostId = url.split('/').at(-1);
+      throw new TypeError('fetch failed');
+    }
+    return result;
+  };
+  assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 0);
+  assert.ok(lostId);
+  const [challenge] = fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE);
+  assert.deepEqual([challenge.id, challenge.content], [lostId, 'cert-proof']);
+  assert.deepEqual(fake.db.read('console_builds/a1').resources.dnsRecords.filter(({ name }) => name === ACME_CHALLENGE), [
+    { id: lostId, type: 'TXT', name: ACME_CHALLENGE, content: 'cert-proof' },
+  ]);
 });
 
 test('a failed DNS cleanup preserves the Hosting refusal and the record IDs', async () => {
@@ -1239,6 +1288,7 @@ test('a domain request that fails during the deploy takes back the address recor
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.deepEqual(fake.state.runs.map((run) => run.inputs.provision), ['true']);
   assert.deepEqual(fake.state.dns.filter((record) => record.name === DOMAIN).map(({ type }) => type), ['MX']);
+  assert.ok(!fake.state.dns.some(({ name }) => name === ACME_CHALLENGE));
   assert.match(fake.db.read('console_builds/a1').error, /domain already attached/);
   assert.equal(fake.db.read('console_builds/a1').resources.pendingHostingDns, null);
 });
@@ -1280,7 +1330,7 @@ test('Hosting records that appear late are written while the deploy runs', async
     recordsReady = true;
     deployWaits += 1;
     if (deployWaits < 5) return;
-    assert.ok(fake.state.dns.some((record) => record.name === `_acme-challenge.${DOMAIN}`));
+    assert.deepEqual(fake.state.dns.filter(({ name }) => name === ACME_CHALLENGE).map(({ content }) => content), ['cert-proof']);
     deploy.status = 'completed';
   };
 
@@ -1490,7 +1540,7 @@ test('a record for this site alone: a name outside it is refused', async () => {
   };
   assert.equal(await provision({ appId: 'a1', deps: fake.deps }), 1);
   assert.match(fake.db.read('console_builds/a1').error, /refused a record outside/);
-  assert.ok(fake.state.dns.every((record) => record.name === DOMAIN));
+  assert.deepEqual(new Set(fake.state.dns.map(({ name }) => name)), new Set([DOMAIN, ACME_CHALLENGE]));
 });
 
 test('email gets a server, its streams and webhooks, and a verified sender', async () => {
