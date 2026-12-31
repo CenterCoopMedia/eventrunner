@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildVersion } = require('../apps/web/buildVersion.js');
@@ -48,6 +49,35 @@ test('the client deploy files are valid YAML', () => {
   for (const file of ['deploy.yml', 'deploy-client.yml']) {
     assert.ok(load(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', file), 'utf8')).jobs, file);
   }
+});
+
+test('the shared and Functions jobs generate the same grouped route map from their environments', () => {
+  const settings = {
+    EVENT_HTTP_LAYOUT: require('../functions/src/core/httpLayout.json').layout,
+    EVENT_FIREBASE_PROJECT_ID: 'test-route-env', EVENT_FIREBASE_REGION: 'us-west1',
+    EVENT_STORAGE_BUCKET: 'test-route-env.firebasestorage.app', EVENT_EMAIL_PROVIDER: 'postmark',
+    EVENT_TICKETING_PROVIDER: 'stripe', EVENT_STRIPE_MODE: 'live', EVENT_OPERATOR_NOTIFIER: 'postmark',
+    EVENT_SLUG: 'test-event', EVENT_PUBLIC_URL: 'https://test.example', EVENT_HOSTING_SITE: 'test-site',
+    EVENT_ALLOWED_ORIGINS: 'https://test.example', EVENT_TICKETING_EVENT_ID: 'test-ticket',
+    EVENT_STRIPE_ACCOUNT_ID: 'acct_test', EVENT_GITHUB_REPOSITORY: 'example/project',
+    EVENT_APP_CHECK_ENFORCED: 'true', EVENT_OTP_SEND_CEILING_PER_HOUR: '300', EVENT_SITE_PUBLISHER_ENABLED: 'true',
+  };
+  const { jobs } = require('js-yaml').load(workflow);
+  const shared = jobs.shared.steps.find(({ name }) => name === 'Generate the grouped HTTP route map');
+  const selected = Object.fromEntries(Object.keys(shared.env).map((name) => [name, settings[name]]));
+  const runtime = Object.fromEntries(functionsEnv(settings, '12345'));
+  function routeMap(values) {
+    const result = spawnSync(process.execPath, ['-e',
+      'const { generateHttpRoutes } = require("./scripts/prepare-http-layout.cjs");' +
+      'console.log(JSON.stringify(generateHttpRoutes(process.env.EVENT_FIREBASE_PROJECT_ID)))'], {
+      cwd: path.join(__dirname, '..'), env: { NODE_PATH: process.env.NODE_PATH, ...values }, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  const routes = routeMap(selected);
+  assert.ok(Object.keys(routes).length > 100);
+  assert.deepEqual(routes, routeMap(runtime));
 });
 
 test('deploy validation receives the selected client, not a project id', () => {
@@ -227,6 +257,17 @@ test('the new build uses initial function creation and checks the native Hosting
   const smoke = step('Check the state of every function, the live commit and the main pages');
   assert.match(smoke, /EVENT_SITE_BUILD: \$\{\{ inputs\.provision && inputs\.provision_run_id != '' \}\}/);
   assert.match(smoke, /if \[ "\$EVENT_SITE_BUILD" = "true" \]; then[\s\S]*\.web\.app"\n\s+smoke_args\+=\(--version-only\)/);
+});
+
+test('the first new-site cloud read retries permissions before the writers can start', () => {
+  const { jobs } = require('js-yaml').load(workflow);
+  const shared = jobs.shared.steps;
+  const setup = shared.findIndex(({ uses }) => uses?.startsWith('google-github-actions/setup-gcloud@'));
+  const auth = shared.findIndex(({ uses }) => uses?.startsWith('google-github-actions/auth@'));
+  const read = shared.findIndex(({ run }) => run === 'node scripts/check-deploy-identity.cjs');
+  assert.ok(setup >= 0 && setup < auth && auth < read);
+  for (const index of [setup, auth, read]) assert.equal(shared[index].if, "inputs.provision && inputs.provision_run_id != ''");
+  for (const name of ['changes', 'provision', 'functions', 'publisher', 'content']) assert.ok(jobs[name].needs.includes('shared'), name);
 });
 
 test('web deployment passes the App Check site key and excludes the debug token', () => {

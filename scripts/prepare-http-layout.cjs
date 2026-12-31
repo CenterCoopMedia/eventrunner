@@ -3,10 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { layout } = require('../functions/src/core/httpLayout.json');
+const { buildFunctionLayout, ROUTES_FILE } = require('../functions/src/core/functionLayout.cjs');
 
 const functionsDir = path.join(__dirname, '..', 'functions');
 
-function prepareHttpLayout(projectId) {
+function generateHttpRoutes(projectId) {
   if (!projectId) throw new Error('A Firebase project is required to generate HTTP routes.');
   process.env.GCLOUD_PROJECT = projectId;
   process.env.FUNCTIONS_CONTROL_API = 'true';
@@ -17,8 +18,12 @@ function prepareHttpLayout(projectId) {
   // Read the direct exports to build the map that grouped discovery checks.
   process.env.EVENT_HTTP_LAYOUT = '';
   const direct = require('../functions/index.js');
-  const { buildFunctionLayout, ROUTES_FILE } = require('../functions/src/core/functionLayout.cjs');
-  fs.writeFileSync(path.join(functionsDir, ROUTES_FILE), `${JSON.stringify(buildFunctionLayout(direct))}\n`);
+  return buildFunctionLayout(direct);
 }
 
-if (require.main === module) prepareHttpLayout(process.argv[2]);
+if (require.main === module) {
+  const routes = generateHttpRoutes(process.argv[2]);
+  fs.writeFileSync(path.join(functionsDir, ROUTES_FILE), `${JSON.stringify(routes)}\n`);
+}
+
+module.exports = { generateHttpRoutes };

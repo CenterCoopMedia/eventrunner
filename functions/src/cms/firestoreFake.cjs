@@ -28,6 +28,7 @@
 const { randomBytes } = require('node:crypto');
 const { requireRaisedVersions } = require('./contentVersionsFake.cjs');
 const { Filter } = require('firebase-admin/firestore');
+const { indexes: declaredIndexes } = require('../../../firestore.indexes.json');
 
 /** Structured clone that keeps Date instances as Dates. */
 function clone(value) {
@@ -71,10 +72,35 @@ function orderValue(v) {
   return v;
 }
 
+function requireQueryIndex(indexes, collection, filters, order) {
+  const sorted = new Map((order || []).filter(({ field }) => field !== '__name__')
+    .map(({ field, direction }) => [field, direction === 'desc' ? 'DESCENDING' : 'ASCENDING']));
+  const exact = new Map();
+  for (const { field, op } of filters) {
+    if (field === '__name__' || sorted.has(field)) continue;
+    if (op === '==' || op === 'in') exact.set(field, 'order');
+    else if (op === 'array-contains') exact.set(field, 'arrayConfig');
+    else sorted.set(field, 'ASCENDING');
+  }
+  // Firestore can merge simple equality filters. A sort on an additional
+  // field needs a composite index, even when the collection is empty.
+  if (exact.size + sorted.size < 2 || (sorted.size === 0 && ![...exact.values()].includes('arrayConfig'))) return;
+  const sortFields = [...sorted];
+  const matching = indexes.some(({ collectionGroup, queryScope, fields }) => {
+    if (collectionGroup !== collection.split('/').at(-1) || queryScope !== 'COLLECTION') return false;
+    const indexed = fields.filter(({ fieldPath }) => fieldPath !== '__name__');
+    if (indexed.length !== exact.size + sorted.size) return false;
+    const prefix = indexed.slice(0, exact.size);
+    return prefix.every((field) => exact.has(field.fieldPath) && Object.hasOwn(field, exact.get(field.fieldPath))) &&
+      indexed.slice(exact.size).every(({ fieldPath, order }, i) => fieldPath === sortFields[i][0] && order === sortFields[i][1]);
+  });
+  if (!matching) throw Object.assign(new Error(`Missing Firestore composite index for ${collection} (${[...exact.keys(), ...sorted.keys()].join(', ')})`), { code: 9 });
+}
+
 /**
  * @param {Record<string, object>} seed map of 'collection/docId' → data
  */
-function makeFakeDb(seed = {}) {
+function makeFakeDb(seed = {}, { indexes = declaredIndexes } = {}) {
   /** @type {Map<string, Map<string, object>>} */
   const store = new Map();
   /** 'col/id' → monotonically increasing write counter (fake updateTime). */
@@ -200,6 +226,10 @@ function makeFakeDb(seed = {}) {
         return query(col, filters, order, limitN, startAfterValue, fieldNames);
       },
       async get() {
+        const filterSets = filters.reduce((sets, filter) => filter.any
+          ? sets.flatMap((set) => filter.any.map((member) => [...set, { field: member._getField(), op: '==' }]))
+          : sets.map((set) => [...set, filter]), [[]]);
+        for (const fields of filterSets) requireQueryIndex(indexes, col, fields, order);
         let rows = [...colMap(col).entries()]
           .map(([id, data]) => ({ id, data }))
           .filter(({ data }) => filters.every((f) => {

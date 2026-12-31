@@ -2489,22 +2489,48 @@ async function stepPublicSite(ctx) {
   return 'verified the pages and deployed revision';
 }
 
-const STEPS = Object.freeze([
-  { id: 'project', label: 'Project, billing and APIs', run: stepProject },
-  { id: 'firebase', label: 'Firebase, database, storage and web app', run: stepFirebase },
-  { id: 'web-address', label: 'Web address and DNS', run: stepWebAddress },
-  { id: 'deploy-identity', label: 'Deploy account and permissions', run: stepDeployIdentity },
-  { id: 'sign-in', label: 'Sign-in addresses', run: stepSignIn },
-  { id: 'email', label: 'Email', run: stepEmail },
-  { id: 'tickets', label: 'Tickets', run: stepTickets },
-  { id: 'environment', label: 'Deploy settings', run: stepEnvironment },
-  { id: 'seed', label: 'Site content and team', run: stepSeed },
-  { id: 'full-deploy', label: 'Full deploy', run: stepFullDeploy },
-  { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks },
-  { id: 'ticket-webhook', label: 'Ticket delivery updates', run: stepTicketWebhook },
-  { id: 'certificate', label: 'Web address certificate', run: stepCertificate },
-  { id: 'public-site', label: 'Public site check', run: stepPublicSite },
-  { id: 'ready', label: 'Tell the Owners', run: stepReady },
+function orderedSteps(steps) {
+  const available = new Set();
+  for (const { id, needs, supplies } of steps) {
+    for (const resource of needs) {
+      if (!available.has(resource)) throw new Error(`Provision step ${id} needs ${resource} from an earlier step`);
+    }
+    for (const resource of supplies) available.add(resource);
+  }
+  return Object.freeze(steps);
+}
+
+const STEPS = orderedSteps([
+  { id: 'project', label: 'Project, billing and APIs', run: stepProject,
+    needs: [], supplies: ['project'] },
+  { id: 'firebase', label: 'Firebase, database, storage and web app', run: stepFirebase,
+    needs: ['project'], supplies: ['firebase', 'firestore-indexes'] },
+  { id: 'web-address', label: 'Web address and DNS', run: stepWebAddress,
+    needs: ['firebase'], supplies: ['hosting-address'] },
+  { id: 'deploy-identity', label: 'Deploy account and permissions', run: stepDeployIdentity,
+    needs: ['firebase'], supplies: ['deploy-account'] },
+  { id: 'sign-in', label: 'Sign-in addresses', run: stepSignIn,
+    needs: ['firebase'], supplies: ['sign-in'] },
+  { id: 'email', label: 'Email', run: stepEmail,
+    needs: ['project'], supplies: ['mail-provider'] },
+  { id: 'tickets', label: 'Tickets', run: stepTickets,
+    needs: ['firebase'], supplies: ['ticket-provider'] },
+  { id: 'environment', label: 'Deploy settings', run: stepEnvironment,
+    needs: ['firebase', 'deploy-account', 'ticket-provider'], supplies: ['deploy-settings'] },
+  { id: 'seed', label: 'Site content and team', run: stepSeed,
+    needs: ['firebase', 'firestore-indexes', 'mail-provider', 'deploy-settings'], supplies: ['site-content'] },
+  { id: 'full-deploy', label: 'Full deploy', run: stepFullDeploy,
+    needs: ['deploy-settings', 'hosting-address', 'sign-in', 'site-content'], supplies: ['deployed-revision'] },
+  { id: 'mail-webhooks', label: 'Email delivery updates', run: stepMailWebhooks,
+    needs: ['mail-provider', 'deployed-revision'], supplies: ['mail-webhooks'] },
+  { id: 'ticket-webhook', label: 'Ticket delivery updates', run: stepTicketWebhook,
+    needs: ['ticket-provider', 'deployed-revision'], supplies: ['ticket-webhook'] },
+  { id: 'certificate', label: 'Web address certificate', run: stepCertificate,
+    needs: ['hosting-address'], supplies: ['https-address'] },
+  { id: 'public-site', label: 'Public site check', run: stepPublicSite,
+    needs: ['deployed-revision', 'https-address'], supplies: ['verified-site'] },
+  { id: 'ready', label: 'Tell the Owners', run: stepReady,
+    needs: ['mail-webhooks', 'ticket-webhook', 'verified-site'], supplies: ['ready'] },
 ]);
 
 // ---------------------------------------------------------------------------

@@ -70,6 +70,26 @@ function deployedLiveCode(job) {
   return writtenSteps(job).some((name) => LIVE_DEPLOY_STEPS.has(name));
 }
 
+function finishedWithoutWriting(job) {
+  if (job.status !== 'completed') return false;
+  const names = [].concat(job.deployStep || []).filter(Boolean);
+  return names.every((name) => Array.isArray(job.steps) &&
+    job.steps.some((step) => step.name === name && step.conclusion === 'skipped'));
+}
+
+async function recordsMatchUnwrittenJobs({ records, jobs, repository, read }) {
+  if (!Array.isArray(records) || records.length >= PAGE || records.length > jobs.size) return false;
+  for (const record of records) {
+    if (!Number.isSafeInteger(record?.id) || record.id <= 0 || !SHA.test(record.sha)) return false;
+    const statuses = await read(`/repos/${repository}/deployments/${record.id}/statuses?per_page=1`);
+    if (!Array.isArray(statuses) || statuses.length !== 1) return false;
+    const url = statuses[0]?.log_url;
+    if (jobs.get(url) !== record.sha) return false;
+    jobs.delete(url);
+  }
+  return true;
+}
+
 // Read the deploy workflow's runs on main and yield this environment's jobs,
 // newest first. A completed run's jobs all started before its last update, so a
 // job is yielded once no unread run can hold a newer one. Runs beyond the
@@ -109,7 +129,9 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
 
   const pending = [];
   let matched = false;
+  let mayHaveWritten = false;
   const writtenSHAs = new Set();
+  const unwrittenJobs = new Map();
   for (let index = 0; index < runs.length; index += 1) {
     const run = runs[index];
     let total = Infinity;
@@ -135,6 +157,11 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
         if (job.status === 'completed' && !CONCLUSIONS.includes(job.conclusion)) throw new Error('Cannot verify deployment job status');
         const environmentJob = { ...job, head_sha: run.source, at, deployStep: deploySteps.get(job.name) };
         if (wroteProduction(environmentJob)) writtenSHAs.add(job.head_sha);
+        if (finishedWithoutWriting(environmentJob)) {
+          unwrittenJobs.set(`https://github.com/${repository}/actions/runs/${run.id}/job/${job.id}`, job.head_sha);
+        } else {
+          mayHaveWritten = true;
+        }
         pending.push(environmentJob);
         matched = true;
       }
@@ -162,6 +189,11 @@ async function* environmentJobs({ repository, environment, read, candidateRunId 
     const records = await read(`${deployments}&per_page=${PAGE}`);
     if (Array.isArray(records) && records.length > 0 && records.length < PAGE &&
         records.every((record) => writtenSHAs.has(record?.sha))) return;
+  } else if (!mayHaveWritten) {
+    // Each environment record must point to a job that finished before any
+    // write. A commit SHA alone can also name an older deployment.
+    const records = await read(`${deployments}&per_page=${PAGE}`);
+    if (await recordsMatchUnwrittenJobs({ records, jobs: unwrittenJobs, repository, read })) return;
   }
   throw new Error(`Cannot verify live SHA within the last ${window}`);
 }

@@ -86,7 +86,7 @@ async function start({ projectId, request, specs = indexSpecs() }) {
     if (existing.has(indexName(spec))) continue;
     const { collectionGroup, ...index } = spec;
     const result = await request(indexUrl(projectId, encodeURIComponent(collectionGroup)), {
-      method: 'POST', json: index, allow: [409],
+      method: 'POST', json: index, allow: [409], replay: true,
     });
     if (result) started += 1;
   }
@@ -121,7 +121,7 @@ async function wait({
     try {
       states = await readStates({ projectId, run, fetch, sleep, request });
     } catch (error) {
-      log.error(`::error::The functions were not deployed: the state of the indexes cannot be read (${error.message}).`);
+      log.error(`::error::Cannot read the Firestore index state (${error.message}).`);
       return 1;
     }
     const open = declared.filter((name) => states.get(name) !== 'READY');
@@ -133,8 +133,8 @@ async function wait({
     missingReads = missing.length ? missingReads + 1 : 0;
     const failed = open.filter((name) => states.has(name) && states.get(name) !== 'CREATING');
     if (failed.length || missingReads >= MISSING_READS) {
-      for (const name of failed) log.error(`::error::The functions were not deployed: the index ${name} did not build (${states.get(name)}).`);
-      if (missingReads >= MISSING_READS) for (const name of missing) log.error(`::error::The functions were not deployed: the index ${name} is not in the project.`);
+      for (const name of failed) log.error(`::error::The Firestore index ${name} did not build (${states.get(name)}).`);
+      if (missingReads >= MISSING_READS) for (const name of missing) log.error(`::error::The Firestore index ${name} is not in the project.`);
       return 1;
     }
     const building = `Building ${open.length} of ${declared.length} indexes: ${open.join('; ')}`;
