@@ -6,27 +6,37 @@ const { createGoogleFetch, QUOTA_WAIT_MS, MAX_ATTEMPTS } = require('./google-fet
 
 const FUNCTIONS = 'https://cloudfunctions.googleapis.com';
 const RUN = 'https://run.googleapis.com';
+const PACING = { functionsOrigins: [FUNCTIONS], runOrigin: RUN };
 const quiet = { warn() {} };
 
-test('concurrent function and invoker writes fit every rolling provider quota window', async () => {
+test('function lifecycle writes and invoker writes share one Cloud Run budget', async () => {
   let clock = 0;
   const writes = [];
-  const paced = createGoogleFetch(async (url, options) => {
-    writes.push({ url, options, at: clock });
+  const paced = createGoogleFetch(async (url) => {
+    const { origin, pathname } = new URL(url);
+    writes.push({ origin, pathname, at: clock });
     return new Response('{}');
-  }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
+  }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
   const requests = Array.from({ length: 140 }, (_, index) => [
-    paced(`${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions/handler${index}`, { method: 'PATCH' }),
+    paced(index % 2
+      ? `${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions`
+      : `${FUNCTIONS}/v1/projects/demo/locations/us-central1/functions:generateUploadUrl`, { method: 'POST' }),
     paced(`${RUN}/v1/projects/demo/locations/us-central1/services/handler${index}:setIamPolicy`, { method: 'POST', body: '{}' }),
   ]).flat();
   await Promise.all(requests);
   assert.equal(writes.length, 280);
-  for (let index = 1; index < writes.length; index += 1) {
-    assert.ok(writes[index].at - writes[index - 1].at >= 1500, 'actual dispatches must remain spaced under concurrency');
+  const functions = writes.filter(({ origin }) => origin === FUNCTIONS);
+  const run = writes.filter(({ origin, pathname }) => origin === RUN || (origin === FUNCTIONS && pathname.startsWith('/v2/')));
+  for (const [group, spacing, minuteLimit] of [[functions, 1850, 33], [run, 1500, 40]]) {
+    for (let index = 1; index < group.length; index += 1) {
+      assert.ok(group[index].at - group[index - 1].at >= spacing);
+    }
+    for (const write of group) {
+      assert.ok(group.filter((other) => other.at >= write.at && other.at < write.at + 60_000).length <= minuteLimit);
+    }
   }
-  for (const write of writes) {
-    assert.ok(writes.filter((other) => other.at >= write.at && other.at < write.at + 60_000).length <= 40);
-    assert.ok(writes.filter((other) => other.at >= write.at && other.at < write.at + 100_000).length <= 67);
+  for (const write of functions) {
+    assert.ok(functions.filter((other) => other.at >= write.at && other.at < write.at + 100_000).length <= 55);
   }
 });
 
@@ -35,7 +45,7 @@ test('reads and other providers retain the original request and response without
   const response = new Response('private-response-sentinel');
   const calls = [];
   const paced = createGoogleFetch(async (...args) => { calls.push(args); return response; }, {
-    pacedOrigins: [FUNCTIONS, RUN], wait: async () => assert.fail('unrelated requests must not wait'), log: quiet,
+    ...PACING, wait: async () => assert.fail('unrelated requests must not wait'), log: quiet,
   });
   assert.equal(await paced(`${FUNCTIONS}/v2/operations/read`, { method: 'GET' }), response);
   assert.equal(await paced('https://storage.googleapis.com/upload', options), response);
@@ -53,7 +63,7 @@ test('quota responses wait out the full window and retain the final response aft
       assert.equal(supplied, options);
       starts.push(clock);
       return responses[starts.length - 1];
-    }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: { warn: (message) => logs.push(message) } });
+    }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: { warn: (message) => logs.push(message) } });
     const result = await paced(`${RUN}/v1/private-path-sentinel:setIamPolicy`, options);
     assert.equal(result, responses.at(-1));
     assert.deepEqual(starts, statuses.map((_, index) => index * QUOTA_WAIT_MS));
@@ -62,31 +72,35 @@ test('quota responses wait out the full window and retain the final response aft
   }
 });
 
-test('a quota response pauses writes already waiting for their next turn', async () => {
+test('a function quota response pauses its waiting writes without holding up Cloud Run', async () => {
   let clock = 0;
   const timers = [];
   const starts = [];
   let rejectQuota;
   const pending = new Promise((resolve) => { rejectQuota = resolve; });
-  const paced = createGoogleFetch(async () => {
+  const paced = createGoogleFetch(async (url) => {
+    if (new URL(url).origin === RUN) return new Response('{}');
     starts.push(clock);
     return starts.length === 1 ? pending : new Response('{}');
-  }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock,
+  }, { ...PACING, now: () => clock,
     wait: (delay) => new Promise((resolve) => timers.push({ delay, resolve })), log: quiet });
-  const first = paced(`${FUNCTIONS}/v2/functions/first`, { method: 'PATCH' });
-  const second = paced(`${RUN}/v1/services/second:setIamPolicy`, { method: 'POST' });
+  const first = paced(`${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions:generateUploadUrl`, { method: 'POST' });
+  const second = paced(`${FUNCTIONS}/v1/projects/demo/locations/us-central1/functions:generateUploadUrl`, { method: 'POST' });
   await new Promise(setImmediate);
   assert.deepEqual(starts, [0]);
   rejectQuota(new Response('{}', { status: 429 }));
   await new Promise(setImmediate);
+  const invoker = paced(`${RUN}/v1/services/second:setIamPolicy`, { method: 'POST' });
+  assert.equal((await invoker).status, 200);
+  assert.equal(clock, 0);
   const initialTimer = timers.shift();
-  assert.equal(initialTimer.delay, 1500);
+  assert.equal(initialTimer.delay, 1850);
   clock += initialTimer.delay;
   initialTimer.resolve();
   await new Promise(setImmediate);
   assert.deepEqual(starts, [0], 'an old spacing timer cannot bypass the new quota cooldown');
   const cooldown = timers.shift();
-  assert.equal(cooldown.delay, QUOTA_WAIT_MS - 1500);
+  assert.equal(cooldown.delay, QUOTA_WAIT_MS - 1850);
   clock += cooldown.delay;
   cooldown.resolve();
   await new Promise(setImmediate);
@@ -96,6 +110,19 @@ test('a quota response pauses writes already waiting for their next turn', async
   retrySpacing.resolve();
   await Promise.all([first, second]);
   assert.equal(starts.length, 3);
+});
+
+test('a function creation quota refusal pauses direct Cloud Run writes', async () => {
+  let clock = 0;
+  const starts = [];
+  const paced = createGoogleFetch(async (url) => {
+    starts.push(clock);
+    return new Response('{}', { status: new URL(url).origin === FUNCTIONS ? 429 : 200 });
+  }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
+  const refused = await paced(`${FUNCTIONS}/v2/projects/demo/locations/us-central1/functions`, { method: 'POST' });
+  assert.equal(refused.status, 429);
+  await paced(`${RUN}/v1/projects/demo/locations/us-central1/services/handler:setIamPolicy`, { method: 'POST', body: '{}' });
+  assert.deepEqual(starts, [0, QUOTA_WAIT_MS, 2 * QUOTA_WAIT_MS, 3 * QUOTA_WAIT_MS]);
 });
 
 test('the pinned SDK routes Functions mutations and actual invoker policies through the paced fetch', async (t) => {
@@ -109,7 +136,7 @@ test('the pinned SDK routes Functions mutations and actual invoker policies thro
   globalThis.fetch = createGoogleFetch(async (url, options) => {
     calls.push({ url, method: options.method, at: clock });
     return new Response('{}', { status: 200 });
-  }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
+  }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
   t.after(() => { globalThis.fetch = original; });
   const functions = new Client({ urlPrefix: FUNCTIONS, auth: false });
   const run = new Client({ urlPrefix: RUN, auth: false });
@@ -141,7 +168,7 @@ function sdkBoundary(t, statuses) {
     }
     return new Response(JSON.stringify({ error: { code: status, message: `sentinel ${status}` } }),
       { status, headers: { 'content-type': 'application/json' } });
-  }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock,
+  }, { ...PACING, now: () => clock,
     wait: async (delay) => { waits.push(delay); clock += delay; }, log: { warn: (line) => logs.push(line) } });
   t.after(() => { globalThis.fetch = original; });
   return { client: (urlPrefix) => new Client({ urlPrefix, auth: false }), calls, waits, logs };
@@ -182,7 +209,7 @@ test('a read that keeps losing its connection fails with the cause, and a write 
   const waits = [];
   const logs = [];
   const googleFetch = createGoogleFetch(async (url, options) => { calls.push(options?.method || 'GET'); throw broken(); },
-    { pacedOrigins: [FUNCTIONS, RUN], wait: async (delay) => { waits.push(delay); }, log: { warn: (line) => logs.push(line) } });
+    { ...PACING, wait: async (delay) => { waits.push(delay); }, log: { warn: (line) => logs.push(line) } });
   await assert.rejects(googleFetch(`${FUNCTIONS}/v2/projects/demo/locations/-/functions`), (error) => error.cause.code === 'EPIPE');
   assert.equal(calls.length, MAX_ATTEMPTS);
   assert.deepEqual(waits, [2000, 4000, 8000, 16000]);
@@ -217,7 +244,7 @@ test('a 503 before a write-quota 429 keeps the quota retry, and a final 429 stil
   const paced = createGoogleFetch(async () => {
     starts.push(clock);
     return new Response('{}', { status: statuses[starts.length - 1] ?? 200 });
-  }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
+  }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
   const response = await paced(`${RUN}/v1/services/fn:setIamPolicy`, { method: 'POST', body: '{}' });
   assert.equal(response.status, 200);
   assert.equal(starts.length, 4);
@@ -228,7 +255,7 @@ test('a 503 before a write-quota 429 keeps the quota retry, and a final 429 stil
   const final = createGoogleFetch(async () => {
     starts.push(clock);
     return new Response('{}', { status: starts.length <= 3 ? 429 : 200 });
-  }, { pacedOrigins: [FUNCTIONS, RUN], now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
+  }, { ...PACING, now: () => clock, wait: async (delay) => { clock += delay; }, log: quiet });
   assert.equal((await final(`${FUNCTIONS}/v2/functions/a`, { method: 'PATCH' })).status, 429);
   const exhaustedAt = clock;
   await final(`${FUNCTIONS}/v2/functions/b`, { method: 'PATCH' });

@@ -25,6 +25,7 @@ const {
   readCpuLimit,
 } = require('./deploy-functions.cjs');
 const { WRITE_INTERVAL_MS } = require('./lib/google-fetch.cjs');
+const { SHARED_PREPARED_ENV } = require('./prepare-functions.cjs');
 
 const PROJECT = 'demo-project';
 const REGION = 'us-central1';
@@ -56,12 +57,14 @@ test('the paced CLI entrypoint loads the locked Firebase CLI', () => {
   assert.equal(result.stdout.trim(), require('firebase-tools/package.json').version);
 });
 
-test('CLI children use the paced entrypoint and cannot reset the quota window between phases', async () => {
+test('CLI children reuse one shared package and cannot reset the quota window between phases', async () => {
   let clock = 0;
   const starts = [];
   const waits = [];
+  let preparations = 0;
   const statuses = [0, 0, 1, 0, 0];
   const run = createDeployRunner({
+    prepare: () => { preparations += 1; },
     now: () => clock,
     wait: async (milliseconds) => { waits.push(milliseconds); clock += milliseconds; },
     spawn: (executable, argv, options) => {
@@ -69,6 +72,7 @@ test('CLI children use the paced entrypoint and cannot reset the quota window be
       assert.equal(argv[0], path.join(__dirname, 'firebase-functions-cli.cjs'));
       assert.deepEqual(argv.slice(1), FULL_DEPLOY);
       assert.equal(options.stdio, 'inherit');
+      assert.equal(options.env[SHARED_PREPARED_ENV], '1');
       starts.push(clock);
       clock += 2000;
       return { status: statuses[starts.length - 1] };
@@ -81,10 +85,11 @@ test('CLI children use the paced entrypoint and cannot reset the quota window be
   // A failed child may have stopped on a quota refusal: its window expires first.
   assert.equal((await run(FULL_DEPLOY, { stdio: 'inherit' })).status, 1);
   await run(FULL_DEPLOY, { stdio: 'inherit' });
-  clock += 1500; // an existing initial-group or recovery wait already covers the gap
+  clock += 1850; // an existing initial-group or recovery wait already covers the gap
   await run(FULL_DEPLOY, { stdio: 'inherit' });
-  assert.deepEqual(waits, [1500, 1500, 105_000]);
-  assert.deepEqual(starts, [0, 3500, 7000, 114_000, 117_500]);
+  assert.deepEqual(waits, [1850, 1850, 105_000]);
+  assert.deepEqual(starts, [0, 3850, 7700, 114_700, 118_550]);
+  assert.equal(preparations, 1);
 });
 
 async function runDeploy({
@@ -1228,6 +1233,7 @@ test('a batch skips the unchanged functions its selectors name, as a full deploy
 test('only an unforced batch asks the CLI child to skip unchanged functions', async () => {
   const envs = [];
   const run = createDeployRunner({
+    prepare: () => {},
     now: () => 0,
     wait: async () => {},
     spawn: (executable, argv, options) => { envs.push(options.env); return { status: 0 }; },

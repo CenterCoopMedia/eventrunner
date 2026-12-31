@@ -397,18 +397,23 @@ explicit acceptance for a new retry policy, even in non-interactive mode. `--for
 acceptance, but it also accepts function deletion and unsafe trigger migration. So
 `scripts/deploy-functions.cjs` passes `--force` in two narrow cases only.
 
-Every client Functions deploy paces its actual Functions and Cloud Run API writes, including
-invoker policies and the CLI's HTTP retries. Write requests start at least 1.5 seconds apart:
-at most 40 in a rolling 60 seconds and 67 in 100 seconds, below both Functions generations'
-write limits. Reads continue normally.
+Each Functions deploy paces API writes and retries. The Functions budget allows at most 33 starts
+in 60 seconds and 55 in 100 seconds across both generations. A new site's measured limits were 50
+writes per minute for v1 and 60 for v2. The Cloud Run budget allows 40 starts per minute, below the
+measured limit of 60. Each function create, update or delete reserves one slot in both budgets.
+Direct Cloud Run writes such as invoker policies use the same Cloud Run budget. Upload URL
+requests use the Functions budget. Reads continue while writes wait.
 
-An HTTP 429 pauses queued writes for 105 seconds and retries that request up to three total
+An HTTP 429 pauses every budget the request uses for 105 seconds and retries that request up to three total
 attempts. If the last attempt still fails, the original response reaches Firebase's error
 handling. Other HTTP failures retain Firebase's error handling. Logs contain only fixed
-retry counts and wait times. The next CLI child starts at least 1.5 seconds after a successful
-one, the same gap as between writes, and 105 seconds after a failed one, so a child that
+retry counts and wait times. The next CLI child starts at least 1.85 seconds after a successful
+one and 105 seconds after a failed one, so a child that
 stopped on a quota refusal cannot pass its window to the next. Existing initial-group and
 inventory-recovery waits count toward that gap.
+
+The workflow packs the shared package once. Each deploy batch verifies the archive against the
+lockfiles. Outside the workflow, the batch runner prepares it before its first deploy.
 
 **Batches.** Every updated Function starts a new copy, with one CPU, beside the old one,
 and the project's Cloud Run CPU limit is shared by all of them. Copies stay for about 15 minutes.

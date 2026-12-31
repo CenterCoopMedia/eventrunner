@@ -166,6 +166,7 @@ jobs:
       - name: Deploy
         working-directory: console
         env:
+          DEPLOY_FUNCTIONS_SHARED_PREPARED: '1'
           EVENT_FIREBASE_PROJECT_ID: ${{ vars.CONSOLE_PROJECT_ID }}
           EVENT_BOOTSTRAP: 'false'
         run: node ../scripts/deploy-functions.cjs

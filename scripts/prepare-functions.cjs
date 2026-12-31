@@ -12,7 +12,8 @@
  * start with "Cannot find module 'shared'".
  *
  * Run by the functions predeploy hook of both firebase.json files and by
- * CI, so a laptop deploy gets exactly the same treatment. Deterministic: npm pack
+ * CI. A batch deploy prepares one archive and the child hooks verify it.
+ * Deterministic: npm pack
  * normalizes tarball mtimes, so an unchanged shared package produces a
  * byte-identical tarball and functions/package-lock.json stays quiet; a
  * changed one flips the pinned integrity hash, making a stale tarball a
@@ -24,12 +25,14 @@
  */
 
 const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 /** Each functions directory that vendors the shared package, with its own lockfile. */
 const FUNCTION_DIRS = Object.freeze(['functions', path.join('console', 'functions')]);
+const SHARED_PREPARED_ENV = 'DEPLOY_FUNCTIONS_SHARED_PREPARED';
 const vendorDir = path.join(root, 'functions', 'vendor');
 const target = path.join(vendorDir, 'shared.tgz');
 const tmp = `${target}.tmp`;
@@ -126,6 +129,17 @@ function copyVendored(base = root) {
   }
 }
 
+function verifyVendored(base = root) {
+  for (const dir of FUNCTION_DIRS) {
+    const lock = JSON.parse(readFileSync(path.join(base, dir, 'package-lock.json'), 'utf8'));
+    const archive = readFileSync(path.join(base, dir, 'vendor', 'shared.tgz'));
+    const integrity = `sha512-${createHash('sha512').update(archive).digest('base64')}`;
+    if (lock.packages?.['node_modules/shared']?.integrity !== integrity) {
+      throw new Error(`${dir}/vendor/shared.tgz does not match its lockfile. Run npm run prepare:functions.`);
+    }
+  }
+}
+
 function main() {
   mkdirSync(vendorDir, { recursive: true });
 
@@ -171,7 +185,8 @@ function main() {
 
 if (require.main === module) {
   if (process.argv.includes('--copy')) copyVendored();
+  else if (process.env[SHARED_PREPARED_ENV] === '1') verifyVendored();
   else main();
 }
 
-module.exports = { npmCommand, main, copyVendored, pinSharedResolved, FUNCTION_DIRS };
+module.exports = { npmCommand, main, copyVendored, verifyVendored, pinSharedResolved, FUNCTION_DIRS, SHARED_PREPARED_ENV };

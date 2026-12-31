@@ -47,7 +47,7 @@ function isPublic(service, policy) {
  * @returns {Promise<{ count: number, problems: string[] }>}
  */
 async function checkFunctionsState({ projectId, region, endpoints, token, wait = sleep, now = () => performance.now() }) {
-  const fetch = createGoogleFetch(globalThis.fetch, { pacedOrigins: [], wait });
+  const fetch = createGoogleFetch(globalThis.fetch, { wait });
   async function read(url) {
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

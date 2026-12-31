@@ -166,7 +166,6 @@ async function main() {
       // deploy step; each attempt gets its own request timeout.
       fetch: createGoogleFetch(
         (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
-        { pacedOrigins: [] },
       ),
       getAccessToken: async () => (await auth.getAccessToken()),
       oidcToken,
