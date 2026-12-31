@@ -1052,7 +1052,9 @@ if (require.main === module) {
     .catch((error) => {
       console.error(`deploy-functions: unexpected failure: ${error.message}`);
       process.exitCode = 1;
-    });
+    })
+    // Open handles would keep a finished deploy alive. An exit drops unwritten output.
+    .finally(() => process.stderr.write('', () => process.stdout.write('', () => process.exit())));
 }
 
 module.exports = {
