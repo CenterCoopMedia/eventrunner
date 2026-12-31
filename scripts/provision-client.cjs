@@ -677,9 +677,8 @@ function dnsAnswerValue(type, content) {
   return content;
 }
 
-/** Wait for each authority to serve the records before a supplier can cache a miss. */
-async function waitForAuthoritativeDns(ctx, records) {
-  if (records.length === 0) return;
+async function authoritativeDnsReady(ctx, records) {
+  if (records.length === 0) return true;
   ctx.dnsNameServers ??= (async () => {
     const { result } = await call(ctx, 'dns: read the zone name servers', zoneUrl(ctx), { headers: zoneHeaders(ctx), quiet: true });
     if (!Array.isArray(result?.name_servers) || result.name_servers.length === 0) {
@@ -695,7 +694,7 @@ async function waitForAuthoritativeDns(ctx, records) {
     if (!groups.has(key)) groups.set(key, { owner, type, values: new Set() });
     groups.get(key).values.add(dnsAnswerValue(type, content));
   }
-  const queries = servers.flatMap((server) => [...groups.values()].map(({ owner, type, values }) => async () => {
+  const answers = await Promise.all(servers.flatMap((server) => [...groups.values()].map(async ({ owner, type, values }) => {
     const reply = await ctx.deps.dig(server, owner, type);
     if (!/^;; flags: [^;]*\baa\b[^;]*;/m.test(reply)) return false;
     const found = new Set();
@@ -704,8 +703,13 @@ async function waitForAuthoritativeDns(ctx, records) {
       if (match?.[1].toLowerCase() === owner && match[2] === type) found.add(dnsAnswerValue(type, match[3]));
     }
     return [...values].every((value) => found.has(value));
-  }));
-  while (!(await Promise.all(queries.map((query) => query()))).every(Boolean)) {
+  })));
+  return answers.every(Boolean);
+}
+
+/** Wait for each authority to serve the records before a supplier can cache a miss. */
+async function waitForAuthoritativeDns(ctx, records) {
+  while (!(await authoritativeDnsReady(ctx, records))) {
     requireProvisionWork(ctx);
     await ctx.deps.sleep(DNS_PUBLISH_POLL_MS);
   }
@@ -779,24 +783,27 @@ async function recoverAcmePlaceholder(ctx) {
  */
 async function pointAtHosting(ctx) {
   const cnames = (await hostRecords(ctx)).filter((record) => record.type === 'CNAME');
-  const add = hostingRecords(ctx).map((record) => ({ ...record, name: ctx.domain }));
+  const add = hostingRecords(ctx);
   if (cnames.length) {
     await swapRecords(ctx, cnames, add);
-    await waitForAuthoritativeDns(ctx, add);
+    if (!ctx.resources.mailSwap) await waitForAuthoritativeDns(ctx, add);
     return true;
   }
   const changed = [];
   for (const record of add) {
     if (await dnsRecord(ctx, record)) changed.push(record);
   }
-  await waitForAuthoritativeDns(ctx, ctx.resources.mailSwap ? add : changed);
+  if (!ctx.resources.mailSwap) await waitForAuthoritativeDns(ctx, changed);
   // A swap whose answer was lost left its CNAME in the inventory.
   await rememberResources(ctx, { dnsRecords: (ctx.resources.dnsRecords || []).filter((record) => !(record.type === 'CNAME' && record.name === ctx.domain)) });
   return changed.length > 0;
 }
 
 function hostingRecords(ctx) {
-  return [{ type: 'A', content: HOSTING_ADDRESS }, { type: 'TXT', content: `hosting-site=${ctx.site}` }];
+  return [
+    { type: 'A', name: ctx.domain, content: HOSTING_ADDRESS },
+    { type: 'TXT', name: ctx.domain, content: `hosting-site=${ctx.site}` },
+  ];
 }
 
 /** Stop when another mail service has a record at the site's name. An operator put it there, so an operator removes it. */
@@ -835,15 +842,18 @@ async function receiveMail(ctx, { serverToken, basicAuth }) {
   try {
     const mx = { type: 'MX', name: domain, content: MAIL_SERVER, priority: 10 };
     await dnsRecord(ctx, mx);
-    await waitForAuthoritativeDns(ctx, [mx]);
     for (let poll = 0; ; poll += 1) {
-      try {
-        await postmarkServer(ctx, serverToken, 'turn on receiving', '/server', { method: 'PUT', json: wanted, quiet: true });
-        break;
-      } catch (err) {
-        if (err.providerCode !== MX_NOT_FOUND || poll + 1 >= POSTMARK_POLLS) throw err;
-        await ctx.deps.sleep(POSTMARK_INITIAL_WAITS[poll] ?? MINUTE);
+      if (await authoritativeDnsReady(ctx, [mx])) {
+        try {
+          await postmarkServer(ctx, serverToken, 'turn on receiving', '/server', { method: 'PUT', json: wanted, quiet: true });
+          break;
+        } catch (err) {
+          if (err.providerCode !== MX_NOT_FOUND || poll + 1 >= POSTMARK_POLLS) throw err;
+        }
+      } else if (poll + 1 >= POSTMARK_POLLS) {
+        throw new Error('mail: the name servers did not publish the mail server record');
       }
+      await ctx.deps.sleep(POSTMARK_INITIAL_WAITS[poll] ?? MINUTE);
     }
     const saved = await read();
     const savedHook = URL.canParse(saved.InboundHookUrl) ? new URL(saved.InboundHookUrl) : {};
@@ -1371,7 +1381,7 @@ async function stepWebAddress(ctx) {
   const existing = await hostRecords(ctx);
   const unusedName = existing.length === 0;
   const challenge = acmeChallengeName(ctx);
-  const address = hostingRecords(ctx).map((record) => ({ ...record, name: ctx.domain }));
+  const address = hostingRecords(ctx);
   const saved = ctx.resources.dnsRecords || [];
   const savedHostingDns = saved.some(({ type, name }) => (type === 'TXT' && name === challenge)
     || (name === ctx.domain && (type === 'A' || type === 'TXT')));
@@ -3794,12 +3804,14 @@ async function moveOffCname(ctx, swap) {
     await pointAtHosting(ctx);
     // The old record can stay in DNS caches for its whole time to live.
     await ctx.deps.sleep(CNAME_TTL_MS);
+    const expected = hostingRecords(ctx);
     for (let poll = 0; poll < WEBSITE_POLLS; poll += 1) {
-      const works = await websiteWorks(ctx, swap.before).catch((err) => {
+      if (!(await authoritativeDnsReady(ctx, expected))) {
+        reason = 'the name servers did not publish the new address records';
+      } else if (await websiteWorks(ctx, swap.before).catch((err) => {
         reason = err.message;
         return false;
-      });
-      if (works) {
+      })) {
         await rememberResources(ctx, { mailSwap: null });
         return;
       }

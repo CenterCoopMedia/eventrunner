@@ -4703,6 +4703,28 @@ test('apply puts the CNAME back when Hosting no longer accepts the name', async 
   assert.deepEqual(atHost(fake), OLD_SITE);
 });
 
+test('finish recovery when a name server never publishes the new record', async (t) => {
+  await t.test('restore the CNAME when the Hosting address is missing', async () => {
+    const fake = await siteWithCname();
+    const dig = fake.deps.dig;
+    fake.deps.dig = (server, owner, type) => server === 'ns2.example.net' && type === 'A' ? '' : dig(server, owner, type);
+    assert.equal(await run(fake, 'apply'), 1);
+    assert.deepEqual(atHost(fake), OLD_SITE);
+    assert.equal(inventory(fake).mailSwap, null);
+    assert.ok(!fake.calls.slice(fake.before).some(({ url }) => url.includes('/customDomains')));
+  });
+
+  await t.test('remove the new MX when Postmark cannot receive mail', async () => {
+    const fake = await siteWithCname();
+    const dig = fake.deps.dig;
+    fake.deps.dig = (server, owner, type) => server === 'ns2.example.net' && type === 'MX' ? '' : dig(server, owner, type);
+    assert.equal(await run(fake, 'apply'), 1);
+    assert.deepEqual(atHost(fake), MAIL_READY.filter(([type]) => type !== 'MX'));
+    assert.equal(fake.state.inbound.InboundDomain, '');
+    assert.ok(!fake.calls.slice(fake.before).some(({ url, method }) => url === 'https://api.postmarkapp.com/server' && method === 'PUT'));
+  });
+});
+
 test('apply changes nothing when a check before it fails', async () => {
   for (const [state, reason] of [
     [{ website: 503 }, /the website does not answer/],
