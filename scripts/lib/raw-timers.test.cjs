@@ -29,21 +29,6 @@ test('each form of a raw timer is refused on every product surface', async () =>
   assert.deepEqual(await found("import { setTimeout as rest } from 'timers/promises';\nrest(5);\n", 'scripts/new.mjs'), ['no-raw-timer:1']);
 });
 
-test('a comment cannot allow a raw timer', async () => {
-  const comments = [
-    '/* eslint-disable */',
-    '/* eslint-disable timers/no-raw-timer -- it is short */',
-    '/* eslint-disable no-undef,\n   timers/no-raw-timer */',
-    '/* eslint timers/no-raw-timer: "off" */',
-    '// eslint-disable-next-line',
-    '// eslint-disable-next-line timers/no-raw-timer',
-  ];
-  for (const comment of comments) {
-    assert.ok((await found(`${comment}\nsetTimeout(() => {}, 5000);\n`, 'scripts/new.cjs')).includes('no-disable-comment:1'), comment);
-  }
-  assert.deepEqual(await found('// eslint-disable-next-line no-undef -- a global\nfoo();\n', 'scripts/new.cjs'), []);
-});
-
 test('a wait on a signal, a timer helper and a test pass', async () => {
   const wait = "const { waitForSignal } = require('shared/waitForSignal');\nexports.run = (check, opts) => waitForSignal(check, opts);\n";
   assert.deepEqual(await found(wait, 'scripts/new.cjs'), []);

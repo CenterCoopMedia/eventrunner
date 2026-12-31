@@ -1,16 +1,20 @@
 // ESLint flat config for the workspace (ADR 0001, decision 10).
 //
-// Three repo-specific enforcement points. The first two are from the CJS2026
+// Four repo-specific enforcement points. The first two are from the CJS2026
 // postmortem:
 //   1. The hex sweep — no hex color literals outside the allowlisted
 //      paths. Ported code converts hex to theme tokens; a new literal fails CI.
 //   2. react-hooks/rules-of-hooks — the incident class the frontend port
 //      must not reintroduce.
 //   3. timers/no-raw-timer — a wait checks a signal, not a guessed time.
+//   4. comments/no-history — a comment states a fact about the code. The pull
+//      request holds rulings, review findings, dates and issue numbers.
 import js from "@eslint/js";
 import globals from "globals";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
+import comments from "./scripts/lib/history-comments.cjs";
+import { refuseDisableComments } from "./scripts/lib/no-disable-comment.cjs";
 import timers from "./scripts/lib/raw-timers.cjs";
 
 // The only files that may own a plain timer. One line each, with the reason.
@@ -158,7 +162,7 @@ export default [
     rules: { ...noHexLiterals },
   },
 
-  // Product code and scripts. Tests may use a raw timer.
+  // Product code and scripts, without tests.
   {
     files: ["**/*.{js,jsx,cjs,mjs}"],
     ignores: [
@@ -167,9 +171,9 @@ export default [
       "e2e/**",
       "apps/web/src/admin/testListeners.js",
     ],
-    plugins: { timers },
-    processor: "timers/refuse-comments",
-    rules: { "timers/no-raw-timer": "error" },
+    plugins: { comments, timers },
+    processor: refuseDisableComments(["timers/no-raw-timer", "comments/no-history"]),
+    rules: { "timers/no-raw-timer": "error", "comments/no-history": "error" },
   },
   { files: Object.keys(TIMER_HELPERS), rules: { "timers/no-raw-timer": "off" } },
 
