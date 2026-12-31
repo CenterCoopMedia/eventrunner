@@ -313,7 +313,7 @@ test('console waiting stages remain readable and current-step focus stays distin
     await page.goto(`${origin}${APP_PATH}/organization`);
     await expect(page.getByLabel('Website (optional)')).toBeVisible();
     const steps = page.getByRole('navigation', { name: 'Setup steps' });
-    await steps.getByText('Show all 9 steps', { exact: true }).focus();
+    await steps.getByRole('button', { name: /Show all steps$/ }).focus();
     await page.keyboard.press('Enter');
     await page.clock.pauseAt(new Date('2026-11-01T12:10:00.000Z'));
     const teamLink = steps.getByRole('link', { name: /Your team/ });
@@ -381,7 +381,7 @@ test('console waiting stages remain readable and current-step focus stays distin
     await page.getByRole('heading', { name: 'Your team', exact: true }).focus();
     // A completed step move closes the narrow list. Open it before testing
     // the selected link's keyboard focus, as a reader does.
-    await steps.getByText('Show all 9 steps', { exact: true }).focus();
+    await steps.getByRole('button', { name: /Show all steps$/ }).focus();
     await page.keyboard.press('Enter');
     const current = steps.locator('a[aria-current="step"]');
     await expect(current).toHaveAttribute('href', `${APP_PATH}/team`);

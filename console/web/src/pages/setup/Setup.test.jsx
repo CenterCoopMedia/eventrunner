@@ -194,20 +194,24 @@ describe('Setup', () => {
     expect(within(row).queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('folds the single step list behind a native disclosure on a narrow screen', async () => {
+  it('folds the single step list behind the step line on a narrow screen', async () => {
     setupViewport(false);
     renderSetup('event');
     await screen.findByRole('heading', { level: 1, name: 'Your event' });
-    expect(screen.getByText('Step 3 of 9')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Setup steps' });
-    const summary = within(nav).getByText('Show all 9 steps');
-    expect(summary.tagName).toBe('SUMMARY');
-    expect(summary.parentElement).not.toHaveAttribute('open');
-    expect(within(nav).getAllByRole('list', { hidden: true })).toHaveLength(1);
-    fireEvent.click(summary);
+    const toggle = within(nav).getByRole('button', { name: 'Step 3 of 9: Show all steps' });
+    expect(screen.getAllByText(/Step 3 of 9/)).toHaveLength(1);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(nav).queryByRole('list')).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const links = within(nav).getAllByRole('link');
     expect(links).toHaveLength(9);
     expect(links[2]).toHaveAttribute('aria-current', 'step');
+    links[4].focus();
+    fireEvent.keyDown(links[4], { key: 'Escape' });
+    expect(within(nav).queryByRole('list')).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
   });
 
   it('keeps the current step and draft when the layout changes across the breakpoint', async () => {
@@ -216,13 +220,12 @@ describe('Setup', () => {
     const name = await screen.findByLabelText('Organization name');
     fireEvent.change(name, { target: { value: 'Edited organization' } });
     act(() => resize(true));
-    expect(screen.queryByText('Show all 9 steps')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Show all steps/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole('navigation', { name: 'Setup steps' })).toHaveLength(1);
     expect(screen.getByRole('link', { name: /Your organization/ })).toHaveAttribute('aria-current', 'step');
     expect(name).toHaveValue('Edited organization');
     act(() => resize(false));
-    expect(screen.getByText('Show all 9 steps').parentElement).not.toHaveAttribute('open');
-    expect(screen.getByText('Step 2 of 9')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Step 2 of 9: Show all steps' })).toHaveAttribute('aria-expanded', 'false');
     expect(name).toHaveValue('Edited organization');
   });
 
@@ -231,12 +234,11 @@ describe('Setup', () => {
     renderSetup('organization');
     const name = await screen.findByLabelText('Organization name');
     fireEvent.change(name, { target: { value: 'Edited organization' } });
-    fireEvent.click(screen.getByText('Show all 9 steps'));
+    fireEvent.click(screen.getByRole('button', { name: 'Step 2 of 9: Show all steps' }));
     fireEvent.click(screen.getByRole('link', { name: /Your event/ }));
     await screen.findByRole('heading', { level: 1, name: 'Your event' });
     expect(callsTo('saveApplicationStep')[0].answers.name).toBe('Edited organization');
-    expect(screen.getByText('Show all 9 steps').parentElement).not.toHaveAttribute('open');
-    expect(screen.getByText('Step 3 of 9')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Step 3 of 9: Show all steps' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('a change to small events swaps the steps and the errors at once', async () => {

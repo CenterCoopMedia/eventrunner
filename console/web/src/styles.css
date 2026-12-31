@@ -116,8 +116,13 @@ a { color: rgb(var(--accent)); text-underline-offset: 0.15em; }
 }
 .brand { display: inline-flex; align-items: center; gap: var(--space-xs); color: rgb(var(--ink)); font-weight: 700; text-decoration: none; min-height: 44px; }
 .mark { width: 1.5rem; height: 1.5rem; fill: currentColor; }
-.account { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; }
+.account { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; position: relative; }
 .account-email { color: rgb(var(--ink-muted)); font-size: 0.9rem; }
+
+.menu-toggle::after { content: ""; width: 0.5rem; height: 0.5rem; margin-top: -0.25rem; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.menu-toggle[aria-expanded="true"]::after { margin-top: 0.25rem; transform: rotate(225deg); }
+.account-menu { position: absolute; top: 100%; right: 0; z-index: 20; display: grid; width: max-content; max-width: 92vw; padding: var(--space-xs); border: 1px solid rgb(var(--control-border)); border-radius: var(--radius); background: rgb(var(--surface)); }
+.account .account-menu > * { justify-content: flex-start; padding: var(--space-xs); }
 
 .page { padding-block: var(--space-xl); }
 .page:focus { outline: none; }
@@ -263,15 +268,15 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 
 /* The guided setup (ADR 0007): the step list beside the step on a wide
    screen, folded above it on a narrow one. */
-.setup { display: grid; gap: var(--space-lg); }
+.setup { display: grid; column-gap: var(--space-lg); }
 @media (min-width: 52rem) {
   .setup { grid-template-columns: 15rem minmax(0, 1fr); align-items: start; }
   /* Room for the longest list, so the page below stays put when the first answer changes the steps. */
   .step-nav { min-height: 38rem; }
 }
 .step-nav p { margin: 0 0 var(--space-xs); font-size: 0.9rem; }
-.step-nav-fold summary { min-height: 44px; padding-block: var(--space-xs); cursor: pointer; }
-.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.step-nav button { width: 100%; margin-bottom: var(--space-xs); justify-content: space-between; }
+.steps { list-style: none; margin: 0 0 var(--space-lg); padding: 0; display: grid; gap: 0.25rem; }
 .steps a {
   display: flex;
   align-items: center;
@@ -504,6 +509,7 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
   padding-inline: clamp(var(--space-md), 4vw, var(--space-xl));
 }
 .page:has(.console-workspace) { padding-block: clamp(var(--space-xl), 5vw, 4rem); }
+@media (max-width: 51.99rem) { #main { padding-block-start: var(--space-md); } }
 .workspace-heading { margin-bottom: var(--space-xl); }
 .workspace-heading h1 { margin-bottom: var(--space-sm); }
 .workspace-heading .lead { margin: 0; }
@@ -592,9 +598,6 @@ h3 { font-size: 1.05rem; margin: var(--space-lg) 0 var(--space-xs); }
   .application-closed { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 35.99rem) {
-  .account { flex-basis: 100%; }
-  .account-email { flex-basis: 100%; overflow-wrap: anywhere; }
-  .account > .button { padding-inline: 0; }
   .directory-columns { display: none; }
   .directory-list { border-top: 1px solid rgb(var(--rule)); }
   .directory-link { grid-template-columns: minmax(0, 1fr) 1.25rem; gap: 0.25rem var(--space-md); padding-inline: var(--space-xs); }

@@ -256,14 +256,17 @@ test('the report form says when it did not load, opens on a second try and keeps
   // The page asked for the form by itself, before any tap.
   await expect.poll(() => blocked).toBeGreaterThan(0);
   const report = page.getByRole('dialog', { name: 'Report a problem' });
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
   await page.getByRole('button', { name: 'Report a problem' }).click();
   await expect(report.getByRole('alert')).toContainText('The form did not load.');
   await page.unroute('**/ReportProblemForm.jsx*');
   await report.getByRole('button', { name: 'Try again' }).click();
   await expect(report.getByLabel('What happened?')).toBeFocused();
   await page.keyboard.type('The date');
-  await report.getByRole('button', { name: 'Cancel' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Account', exact: true })).toBeFocused();
   await expect(page.getByLabel('Organization name')).toHaveValue('River News');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
   await page.getByRole('button', { name: 'Report a problem' }).click();
   await expect(report.getByLabel('What happened?')).toHaveValue('The date');
   await expect(report.getByLabel('What happened?')).toBeFocused();

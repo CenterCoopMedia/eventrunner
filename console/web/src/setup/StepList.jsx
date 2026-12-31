@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import useMenu from '../useMenu.js';
 import { setupPath } from './steps.js';
 
+/** The step's place, which opens the list on phones. A move to another step mounts a closed one. */
+function StepFold({ label, children }) {
+  const { open, toggle, triggerRef, onKeyDown } = useMenu();
+  return (
+    <div onKeyDown={onKeyDown}>
+      <button type="button" className="button menu-toggle" ref={triggerRef} aria-expanded={open} onClick={toggle}>{label}</button>
+      {open ? children : null}
+    </div>
+  );
+}
+
 /** One navigation list: beside the step on wide screens, folded above it on phones. */
-export default function StepList({ steps, chosen, step, progress, open, ownersNeeded, reason, orgId, appId, onGo, disabled }) {
-  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 52rem)').matches);
-  useEffect(() => {
-    const query = window.matchMedia('(min-width: 52rem)');
-    const update = () => setWide(query.matches);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
+export default function StepList({ wide, steps, chosen, step, progress, open, ownersNeeded, reason, orgId, appId, onGo, disabled }) {
   const isDone = (id) => id === 'team' ? ownersNeeded === 0 : progress[id];
   const done = steps.filter((s) => isDone(s.id)).length;
   const list = (
@@ -59,10 +62,9 @@ export default function StepList({ steps, chosen, step, progress, open, ownersNe
   return (
     <nav aria-label="Setup steps" className="step-nav">
       {wide ? list : (
-        <details key={step.id} className="step-nav-fold">
-          <summary>{chosen ? `Show all ${steps.length} steps` : 'Show the first steps'}</summary>
+        <StepFold key={step.id} label={`Step ${steps.indexOf(step) + 1}${chosen ? ` of ${steps.length}: Show all steps` : ': Show the first steps'}`}>
           {list}
-        </details>
+        </StepFold>
       )}
     </nav>
   );

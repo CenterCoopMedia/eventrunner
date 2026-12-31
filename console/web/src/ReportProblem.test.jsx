@@ -1,10 +1,12 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { callApi } from './api.js';
-import ReportProblem from './ReportProblem.jsx';
+import Account from './Account.jsx';
 import { renderPage } from './test/renderPage.jsx';
 
 vi.mock('./api.js', () => ({ callApi: vi.fn() }));
+
+const account = <Account user={{ email: 'ana@example.org', emailVerified: true }} />;
 
 const openForm = async () => {
   const opener = screen.getByRole('button', { name: 'Report a problem' });
@@ -13,7 +15,7 @@ const openForm = async () => {
 };
 
 it('closes the report with its named icon and returns focus to the opener', async () => {
-  renderPage(<ReportProblem />);
+  renderPage(account);
   const { opener, field } = await openForm();
   expect(field).toHaveFocus();
   const close = screen.getByRole('button', { name: 'Close report' });
@@ -25,7 +27,7 @@ it('closes the report with its named icon and returns focus to the opener', asyn
 });
 
 it('puts the focus in the text field inside the tap when the page was idle first', async () => {
-  const { container } = renderPage(<ReportProblem />);
+  const { container } = renderPage(account);
   // The closed dialog holds the form once it has loaded.
   await waitFor(() => expect(container.querySelector('dialog textarea')).not.toBeNull());
   fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
@@ -33,7 +35,7 @@ it('puts the focus in the text field inside the tap when the page was idle first
 });
 
 it('keeps text that was not sent when the report closes', async () => {
-  renderPage(<ReportProblem />);
+  renderPage(account);
   const { opener, field } = await openForm();
   fireEvent.change(field, { target: { value: 'The event name' } });
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -43,7 +45,7 @@ it('keeps text that was not sent when the report closes', async () => {
 
 it('keeps the report open after sending, returns focus when the success is closed and then opens an empty form', async () => {
   callApi.mockResolvedValue({});
-  renderPage(<ReportProblem />);
+  renderPage(account);
   const { opener, field } = await openForm();
   fireEvent.change(field, { target: { value: 'The event name did not save.' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
