@@ -4,7 +4,8 @@ import { reportHeldUp } from './fieldVitals.js';
 /** Elapsed milliseconds at which each waiting stage begins. */
 export const STAGES = [[1000, 'active'], [10000, 'slow'], [60000, 'prolonged']];
 const ACTION_STAGES = [...STAGES.slice(0, -1), [15000, 'prolonged']];
-const stageAt = (elapsed, stages) => stages.findLast(([at]) => elapsed >= at)?.[1] ?? 'initial';
+// filter + pop: browsers before 2022 have no Array.findLast, and this runs on every page's first render.
+const stageAt = (elapsed, stages) => stages.filter(([at]) => elapsed >= at).pop()?.[1] ?? 'initial';
 
 export function createLoadingClock(inheritNavigation) {
   // Only a wait created while the HTML fallback is present shares its start.
